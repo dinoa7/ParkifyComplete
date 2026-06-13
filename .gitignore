@@ -1,8 +1,9 @@
 # API keys — never commit these
 Website/config.js
 
-# SQLite database generated at runtime by parking_db.py
+# Files generated at runtime
 *.db
+Website/data.csv
 
 # Python cache
 __pycache__/

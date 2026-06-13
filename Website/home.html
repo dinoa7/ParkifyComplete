@@ -84,48 +84,5 @@
     <script src="config.js"></script>
     <script src="script.js"></script>
 
-    <script>
-                fetch('/api/parking-status')
-            .then(response => response.json())
-            .then(data => {
-                const statusElement = document.getElementById('parkingStatus');
-                statusElement.innerHTML = `
-                    <p>Total Floors: ${data.total_floors}</p>
-                    <p>Total Cars: ${data.total_cars}</p>
-                `;
-
-                // Create chart
-                const ctx = document.getElementById('parkingChart').getContext('2d');
-                new Chart(ctx, {
-                    type: 'bar',
-                    data: {
-                        labels: Object.keys(data.floor_counts),
-                        datasets: [{
-                            label: 'Cars per Floor',
-                            data: Object.values(data.floor_counts),
-                            backgroundColor: 'rgba(75, 192, 192, 0.6)'
-                        }]
-                    },
-                    options: {
-                        scales: {
-                            y: {
-                                beginAtZero: true
-                            }
-                        }
-                    }
-                });
-            });
-
-        fetch('/api/recent-events')
-            .then(response => response.json())
-            .then(events => {
-                const eventsElement = document.getElementById('recentEvents');
-                events.forEach(event => {
-                    const li = document.createElement('li');
-                    li.textContent = `${event.event_type} on floor ${event.floor_number} at ${event.timestamp}`;
-                    eventsElement.appendChild(li);
-                });
-            });
-  </script>          
 </body>
 </html>
