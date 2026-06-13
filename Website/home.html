@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title alt="Viewing Parking Garage Capacity">Parkify</title>
+    <meta name="description" content="Website displaying the capacity of parking garages on UNLV campus">
+    <meta name="keywords" content="UNLV, parking garage, UNLV parking, parkify">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0/css/bootstrap.min.css">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <section class="upper-body">
+        <header class="bar navbar navbar-expand-lg">
+            <div class="container">
+                <a class="navbar-brand" href="#">
+                    <span class="name" alt="Parkify, website name">
+                        Parkify
+                    </span>
+                </a>
+            </div>
+        </header>
+        <article class="content">
+            <div class="map-area">
+                <div class="map" alt="Interactive Google Map"></div> <!-- Google Map Goes Here -->
+            </div>
+            <div class="garage-area">
+                <div class="garage-wrap">
+                        <div class="garage-info">
+                            <h1>Cottage Grove Parking Garage</h1>
+                            <hr>
+                            <div class="addr">
+                                <a href="https://www.google.com/maps/search/?api=1&query=1067+Cottage+Grove+Ave,+Las+Vegas,+NV+89119" target="_blank">
+                                    1067 Cottage Grove Ave, Las Vegas, NV 89119
+                                </a>
+                                <br>
+                            </div>
+                            <div class="info">
+                                <p class="status">Status: High Traffic</p>
+                                <p class="spots">Parking Spots Remaining: 540</p> 
+                                <p class="percentRemainder" style="font-style:italic;"></p>
+                                <div class="card__progress"><progress max="100" value=""></progress></div>
+                            </div>
+                        </div>  
+
+                        <div class="garage-info">
+                            <h1>Tropicana Parking Garage</h1>
+                            <hr>
+                            <div class="addr">
+                                <a href="https://www.google.com/maps/search/?api=1&query=12+Wilbur+St,+Las+Vegas,+NV+89119" target="_blank">
+                                    12 Wilbur St, Las Vegas, NV 89119
+                                </a>
+                                <br>
+                            </div>
+                            <div class="info">
+                                <p class="status">Status: Low Traffic</p>
+                                <p class="spots">Parking Spots Remaining: 960</p> 
+                                <p class="percentRemainder" style="font-style:italic;"></p>
+                                <div class="card__progress"><progress max="100" value=""></progress></div>
+                            </div>
+                        </div> 
+
+                        <div class="garage-info">
+                            <h1>University Gateway Parking Garage</h1>
+                            <hr>
+                            <div class="addr">
+                                <a href="https://www.google.com/maps/search/?api=1&query=1280+Dorothy+Ave,+Las+Vegas,+NV+89119" target="_blank">
+                                    1280 Dorothy Ave, Las Vegas, NV 89119
+                                </a>
+                                <br>
+                            </div> 
+                            <div class="info">
+                                <p class="status">Status: High Traffic</p>
+                                <p class="spots">Parking Spots Remaining: 43</p>
+                                <p class="percentRemainder" style="font-style:italic;"></p>
+                                <div class="card__progress"><progress max="100" value=""></progress></div>
+                            </div>
+                        </div> 
+                </div>
+            </div>            
+        </article>
+    </section>
+    <script src="script.js"></script>
+
+    <script>
+                fetch('/api/parking-status')
+            .then(response => response.json())
+            .then(data => {
+                const statusElement = document.getElementById('parkingStatus');
+                statusElement.innerHTML = `
+                    <p>Total Floors: ${data.total_floors}</p>
+                    <p>Total Cars: ${data.total_cars}</p>
+                `;
+
+                // Create chart
+                const ctx = document.getElementById('parkingChart').getContext('2d');
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: Object.keys(data.floor_counts),
+                        datasets: [{
+                            label: 'Cars per Floor',
+                            data: Object.values(data.floor_counts),
+                            backgroundColor: 'rgba(75, 192, 192, 0.6)'
+                        }]
+                    },
+                    options: {
+                        scales: {
+                            y: {
+                                beginAtZero: true
+                            }
+                        }
+                    }
+                });
+            });
+
+        fetch('/api/recent-events')
+            .then(response => response.json())
+            .then(events => {
+                const eventsElement = document.getElementById('recentEvents');
+                events.forEach(event => {
+                    const li = document.createElement('li');
+                    li.textContent = `${event.event_type} on floor ${event.floor_number} at ${event.timestamp}`;
+                    eventsElement.appendChild(li);
+                });
+            });
+  </script>          
+</body>
+</html>
