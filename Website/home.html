@@ -3,86 +3,120 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title alt="Viewing Parking Garage Capacity">Parkify</title>
-    <meta name="description" content="Website displaying the capacity of parking garages on UNLV campus">
+    <title>Parkify — UNLV Campus Parking</title>
+    <meta name="description" content="Real-time parking garage capacity for UNLV campus">
     <meta name="keywords" content="UNLV, parking garage, UNLV parking, parkify">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0/css/bootstrap.min.css">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <section class="upper-body">
-        <header class="bar navbar navbar-expand-lg">
-            <div class="container">
-                <a class="navbar-brand" href="#">
-                    <span class="name" alt="Parkify, website name">
-                        Parkify
-                    </span>
-                </a>
+        <header class="bar">
+            <div class="nav-brand">
+                <div class="nav-logo">P</div>
+                <div class="nav-titles">
+                    <span class="nav-name">Parkify</span>
+                    <span class="nav-sub">UNLV Campus Parking</span>
+                </div>
+            </div>
+            <div class="nav-live">
+                <span class="live-dot"></span>
+                <span class="live-label">Live</span>
             </div>
         </header>
+
         <article class="content">
             <div class="map-area">
-                <div class="map" alt="Interactive Google Map"></div> <!-- Google Map Goes Here -->
+                <div class="map"></div>
             </div>
+
             <div class="garage-area">
                 <div class="garage-wrap">
-                        <div class="garage-info">
-                            <h1>Cottage Grove Parking Garage</h1>
-                            <hr>
-                            <div class="addr">
-                                <a href="https://www.google.com/maps/search/?api=1&query=1067+Cottage+Grove+Ave,+Las+Vegas,+NV+89119" target="_blank">
-                                    1067 Cottage Grove Ave, Las Vegas, NV 89119
-                                </a>
-                                <br>
-                            </div>
-                            <div class="info">
-                                <p class="status">Status: High Traffic</p>
-                                <p class="spots">Parking Spots Remaining: 540</p> 
-                                <p class="percentRemainder" style="font-style:italic;"></p>
-                                <div class="card__progress"><progress max="100" value=""></progress></div>
-                            </div>
-                        </div>  
 
-                        <div class="garage-info">
-                            <h1>Tropicana Parking Garage</h1>
-                            <hr>
-                            <div class="addr">
-                                <a href="https://www.google.com/maps/search/?api=1&query=12+Wilbur+St,+Las+Vegas,+NV+89119" target="_blank">
-                                    12 Wilbur St, Las Vegas, NV 89119
-                                </a>
-                                <br>
+                    <div class="garage-info">
+                        <div class="garage-header">
+                            <h2>Cottage Grove Garage</h2>
+                            <span class="status-badge">—</span>
+                        </div>
+                        <div class="addr">
+                            <svg class="addr-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M8 1.5C5.51 1.5 3.5 3.51 3.5 6c0 3.75 4.5 8.5 4.5 8.5s4.5-4.75 4.5-8.5c0-2.49-2.01-4.5-4.5-4.5zm0 6a1.5 1.5 0 110-3 1.5 1.5 0 010 3z" fill="currentColor"/>
+                            </svg>
+                            <a href="https://www.google.com/maps/search/?api=1&query=1067+Cottage+Grove+Ave,+Las+Vegas,+NV+89119" target="_blank">
+                                1067 Cottage Grove Ave, Las Vegas, NV 89119
+                            </a>
+                        </div>
+                        <div class="info">
+                            <div class="spots-display">
+                                <span class="spots-number">—</span>
+                                <span class="spots-label">spots available</span>
                             </div>
-                            <div class="info">
-                                <p class="status">Status: Low Traffic</p>
-                                <p class="spots">Parking Spots Remaining: 960</p> 
-                                <p class="percentRemainder" style="font-style:italic;"></p>
-                                <div class="card__progress"><progress max="100" value=""></progress></div>
+                            <p class="percentRemainder"></p>
+                            <div class="card__progress">
+                                <progress max="100" value=""></progress>
                             </div>
-                        </div> 
+                        </div>
+                    </div>
 
-                        <div class="garage-info">
-                            <h1>University Gateway Parking Garage</h1>
-                            <hr>
-                            <div class="addr">
-                                <a href="https://www.google.com/maps/search/?api=1&query=1280+Dorothy+Ave,+Las+Vegas,+NV+89119" target="_blank">
-                                    1280 Dorothy Ave, Las Vegas, NV 89119
-                                </a>
-                                <br>
-                            </div> 
-                            <div class="info">
-                                <p class="status">Status: High Traffic</p>
-                                <p class="spots">Parking Spots Remaining: 43</p>
-                                <p class="percentRemainder" style="font-style:italic;"></p>
-                                <div class="card__progress"><progress max="100" value=""></progress></div>
+                    <div class="garage-info">
+                        <div class="garage-header">
+                            <h2>Tropicana Garage</h2>
+                            <span class="status-badge">—</span>
+                        </div>
+                        <div class="addr">
+                            <svg class="addr-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M8 1.5C5.51 1.5 3.5 3.51 3.5 6c0 3.75 4.5 8.5 4.5 8.5s4.5-4.75 4.5-8.5c0-2.49-2.01-4.5-4.5-4.5zm0 6a1.5 1.5 0 110-3 1.5 1.5 0 010 3z" fill="currentColor"/>
+                            </svg>
+                            <a href="https://www.google.com/maps/search/?api=1&query=12+Wilbur+St,+Las+Vegas,+NV+89119" target="_blank">
+                                12 Wilbur St, Las Vegas, NV 89119
+                            </a>
+                        </div>
+                        <div class="info">
+                            <div class="spots-display">
+                                <span class="spots-number">—</span>
+                                <span class="spots-label">spots available</span>
                             </div>
-                        </div> 
+                            <p class="percentRemainder"></p>
+                            <div class="card__progress">
+                                <progress max="100" value=""></progress>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="garage-info">
+                        <div class="garage-header">
+                            <h2>University Gateway Garage</h2>
+                            <span class="status-badge">—</span>
+                        </div>
+                        <div class="addr">
+                            <svg class="addr-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M8 1.5C5.51 1.5 3.5 3.51 3.5 6c0 3.75 4.5 8.5 4.5 8.5s4.5-4.75 4.5-8.5c0-2.49-2.01-4.5-4.5-4.5zm0 6a1.5 1.5 0 110-3 1.5 1.5 0 010 3z" fill="currentColor"/>
+                            </svg>
+                            <a href="https://www.google.com/maps/search/?api=1&query=1280+Dorothy+Ave,+Las+Vegas,+NV+89119" target="_blank">
+                                1280 Dorothy Ave, Las Vegas, NV 89119
+                            </a>
+                        </div>
+                        <div class="info">
+                            <div class="spots-display">
+                                <span class="spots-number">—</span>
+                                <span class="spots-label">spots available</span>
+                            </div>
+                            <p class="percentRemainder"></p>
+                            <div class="card__progress">
+                                <progress max="100" value=""></progress>
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
-            </div>            
+            </div>
         </article>
     </section>
+
     <script src="config.js"></script>
     <script src="script.js"></script>
-
 </body>
 </html>
