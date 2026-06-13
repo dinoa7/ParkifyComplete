@@ -1,13 +1,23 @@
-#define TRIG_PIN1 9  // entrance sensor
+#define TRIG_PIN1 9
 #define ECHO_PIN1 10
-
-#define TRIG_PIN2 11 // exit sensor
+#define TRIG_PIN2 11
 #define ECHO_PIN2 12
 
-#define DISTANCE_THRESHOLD 50
+#define DISTANCE_THRESHOLD   50
 #define HUMAN_TIME_THRESHOLD 200
-#define CAR_TIME_THRESHOLD 500
-#define COOLDOWN_MS 1000
+#define CAR_TIME_THRESHOLD   500
+#define COOLDOWN_MS          1000
+#define PULSE_TIMEOUT        3000  // microseconds — covers 50cm round trip with headroom
+
+enum SensorState { IDLE, DETECTING, COOLDOWN };
+
+struct SensorContext {
+    SensorState   state;
+    unsigned long startTime;
+    float         initialDistance;
+};
+
+SensorContext sensors[3];  // indices 1 and 2 used; zero-initialized = IDLE
 
 void setup() {
     Serial.begin(9600);
@@ -29,47 +39,54 @@ float readDistance(int trigPin, int echoPin) {
     digitalWrite(trigPin, HIGH);
     delayMicroseconds(10);
     digitalWrite(trigPin, LOW);
-    long duration = pulseIn(echoPin, HIGH);
+    long duration = pulseIn(echoPin, HIGH, PULSE_TIMEOUT);
     return duration * 0.034 / 2;
 }
 
 void handleSensor(int sensorID, int trigPin, int echoPin) {
-    // per-sensor cooldown so both sensors remain independent
-    static unsigned long lastTrigger[3] = {0, 0, 0};
-    if (millis() - lastTrigger[sensorID] < COOLDOWN_MS) return;
+    SensorContext &ctx = sensors[sensorID];
+    unsigned long now = millis();
 
-    float distance = readDistance(trigPin, echoPin);
-    if (distance <= 0 || distance >= DISTANCE_THRESHOLD) return;
-
-    unsigned long startTime = millis();
-    bool isHuman = false;
-
-    while (millis() - startTime < CAR_TIME_THRESHOLD) {
-        float newDistance = readDistance(trigPin, echoPin);
-
-        // object left sensor range — if it cleared quickly, it's a human
-        if (newDistance <= 0 || newDistance >= DISTANCE_THRESHOLD) {
-            if (millis() - startTime < HUMAN_TIME_THRESHOLD) {
-                isHuman = true;
+    switch (ctx.state) {
+        case IDLE: {
+            float distance = readDistance(trigPin, echoPin);
+            if (distance > 0 && distance < DISTANCE_THRESHOLD) {
+                ctx.state           = DETECTING;
+                ctx.startTime       = now;
+                ctx.initialDistance = distance;
             }
             break;
         }
+        case DETECTING: {
+            unsigned long elapsed = now - ctx.startTime;
+            float distance        = readDistance(trigPin, echoPin);
 
-        // large distance shift within the window also indicates a human
-        if (abs(newDistance - distance) > 10) {
-            isHuman = true;
+            bool objectLeft    = (distance <= 0 || distance >= DISTANCE_THRESHOLD);
+            bool distanceShift = (abs(distance - ctx.initialDistance) > 10);
+            bool timedOut      = (elapsed >= CAR_TIME_THRESHOLD);
+
+            if (objectLeft || distanceShift || timedOut) {
+                bool isHuman = distanceShift || (objectLeft && elapsed < HUMAN_TIME_THRESHOLD);
+
+                char msg[20];
+                if (isHuman) {
+                    snprintf(msg, sizeof(msg), "Human,%d", sensorID);
+                } else {
+                    snprintf(msg, sizeof(msg), "%s,%d",
+                             sensorID == 1 ? "CarEnters" : "CarExits", sensorID);
+                }
+                Serial.println(msg);
+
+                ctx.state     = COOLDOWN;
+                ctx.startTime = now;
+            }
             break;
         }
-        delay(50);
+        case COOLDOWN: {
+            if (now - ctx.startTime >= COOLDOWN_MS) {
+                ctx.state = IDLE;
+            }
+            break;
+        }
     }
-
-    if (isHuman) {
-        Serial.print("Human,");
-        Serial.println(sensorID);
-    } else {
-        Serial.print(sensorID == 1 ? "CarEnters," : "CarExits,");
-        Serial.println(sensorID);
-    }
-
-    lastTrigger[sensorID] = millis();
 }
