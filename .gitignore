@@ -1,2 +1,17 @@
 # API keys — never commit these
 Website/config.js
+
+# SQLite database generated at runtime by parking_db.py
+*.db
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# macOS metadata
+.DS_Store
+
+# Xcode per-user state (binary, machine-specific)
+xcuserdata/
+*.xcuserstate
