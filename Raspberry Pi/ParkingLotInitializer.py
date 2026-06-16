@@ -1,8 +1,10 @@
+#in-memory parking lot model used for testing before the db was wired up
 class ParkingLotInitializer:
     def __init__(self, floors, spaces_per_floor=None):
         self.total_cars = 0
         self.floors = floors
 
+        #prompt for floor sizes if not provided
         if spaces_per_floor is None:
             self.spaces_per_floor = {i: int(input(f"Enter the number of spaces for floor {i}: ")) for i in range(1, floors + 1)}
         else:
@@ -27,6 +29,7 @@ class ParkingLotInitializer:
             print(f"No cars on floor {floor} to exit.")
 
     def move_car_up(self, current_floor):
+        #check the car exists and the floor above has space
         if current_floor < self.floors and self.floor_counts[current_floor] > 0 and self.floor_counts[current_floor + 1] < self.spaces_per_floor[current_floor + 1]:
             self.floor_counts[current_floor] -= 1
             self.floor_counts[current_floor + 1] += 1
@@ -36,6 +39,7 @@ class ParkingLotInitializer:
             print(f"Cannot move car up from floor {current_floor}")
 
     def move_car_down(self, current_floor):
+        #check the car exists and the floor below has space
         if current_floor > 1 and self.floor_counts[current_floor] > 0 and self.floor_counts[current_floor - 1] < self.spaces_per_floor[current_floor - 1]:
             self.floor_counts[current_floor] -= 1
             self.floor_counts[current_floor - 1] += 1

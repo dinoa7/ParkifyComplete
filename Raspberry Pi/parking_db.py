@@ -4,7 +4,7 @@ import serial
 import time
 from datetime import datetime
 
-# absolute path so the DB lands next to this script regardless of working directory
+#absolute path so the db lands next to this script regardless of working directory
 DB_NAME = os.path.join(os.path.dirname(__file__), 'parking.db')
 SERIAL_PORT = '/dev/ttyACM0'
 BAUD_RATE = 9600
@@ -15,6 +15,7 @@ def init_db(floors, spaces_per_floor):
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
 
+    #create tables if they don't already exist
     c.execute(
         "CREATE TABLE IF NOT EXISTS parking_lot ("
         "id INTEGER PRIMARY KEY, "
@@ -37,6 +38,7 @@ def init_db(floors, spaces_per_floor):
         "timestamp TIMESTAMP)"
     )
 
+    #seed the lot row and each floor with 0 occupied spaces
     c.execute(
         "INSERT OR REPLACE INTO parking_lot (id, total_floors, total_cars) "
         "VALUES (1, ?, 0)",
@@ -74,6 +76,7 @@ def update_car_count(floor, change):
             (change,)
         )
 
+        #log the event as entry or exit
         event_type = 'entry' if change > 0 else 'exit'
         c.execute(
             "INSERT INTO parking_events (event_type, floor_number, timestamp) "
@@ -144,6 +147,7 @@ def get_parking_status():
 
     conn.close()
 
+    #build a dict with occupancy percentage per floor
     floor_counts = {}
     for floor, total, occupied in floor_data:
         percentage = (occupied / total) * 100 if total > 0 else 0
@@ -166,17 +170,17 @@ def process_arduino_input():
     Expected message format from Arduino: "CarEnters,1" / "CarExits,2" / "Human,1"
     Outer loop reconnects automatically if the serial connection drops.
     """
-    while True:  # outer loop — reconnects on serial failure
+    while True:  #outer loop — reconnects on serial failure
         try:
             ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1)
-            time.sleep(2)  # allow connection to stabilize
+            time.sleep(2)  #allow connection to stabilize
             print("Connected to Arduino.")
         except serial.SerialException as e:
             print(f"Error connecting to Arduino: {e}. Retrying in 5s...")
             time.sleep(5)
             continue
 
-        while True:  # inner loop — reads messages
+        while True:  #inner loop — reads messages
             try:
                 if ser.in_waiting > 0:
                     line = ser.readline().decode('utf-8').strip()
@@ -193,14 +197,14 @@ def process_arduino_input():
                         elif event_type == "CarExits":
                             update_car_count(1, -1)
                             print(f"Car exited (Sensor {sensor_id}).")
-                        # Human events are intentionally ignored
+                        #human events are intentionally ignored
 
                     else:
                         print(f"Invalid input format: {line}")
 
             except serial.SerialException as e:
                 print(f"Serial error: {e}. Reconnecting...")
-                break  # exit inner loop to trigger reconnect
+                break  #exit inner loop to trigger reconnect
             except ValueError as e:
                 print(f"Parse error on '{line}': {e}")
             except Exception as e:
