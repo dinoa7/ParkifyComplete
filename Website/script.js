@@ -1,3 +1,4 @@
+//google maps bootstrap loader
 (g=>{var h,a,k,p="The Google Maps JavaScript API",c="google",l="importLibrary",q="__ib__",m=document,b=window;b=b[c]||(b[c]={});var d=b.maps||(b.maps={}),r=new Set,e=new URLSearchParams,u=()=>h||(h=new Promise(async(f,n)=>{await (a=m.createElement("script"));e.set("libraries",[...r]+"");for(k in g)e.set(k.replace(/[A-Z]/g,t=>"_"+t[0].toLowerCase()),g[k]);e.set("callback",c+".maps."+q);a.src=`https://maps.${c}apis.com/maps/api/js?`+e;d[q]=f;a.onerror=()=>h=n(Error(p+" could not load."));a.nonce=m.querySelector("script[nonce]")?.nonce||"";m.head.append(a)}));d[l]?console.warn(p+" only loads once. Ignoring:",g):d[l]=(f,...n)=>r.add(f)&&u().then(()=>d[l](f,...n))})({
     key: MAPS_API_KEY,
     v: "weekly",
@@ -5,6 +6,7 @@
 
 let map;
 
+//loads the map centered on the unlv campus area
 async function getMap() {
     const mapEl = document.getElementsByClassName("map")[0];
 
@@ -20,12 +22,14 @@ async function getMap() {
             mapId: 'deb598f8aa025a7f',
         });
 
+        //one marker per tracked garage
         const markers = [
             { position: { lat: 36.1112, lng: -115.1401 }, title: "Cottage Grove Parking Garage", address: "1067 Cottage Grove Ave, Las Vegas, NV 89119" },
             { position: { lat: 36.103, lng: -115.1431 }, title: "Tropicana Parking Garage", address: "12 Wilbur St, Las Vegas, NV 89119" },
             { position: { lat: 36.10342, lng: -115.136193 }, title: "University Gateway Parking Garage", address: "1280 Dorothy Ave, Las Vegas, NV 89119" }
         ];
 
+        //tracks the open info window so we can close it before opening another
         let info;
 
         markers.forEach(marker => {
@@ -38,6 +42,7 @@ async function getMap() {
             mark.element.title = marker.title;
             mark.element.style.cursor = "pointer";
 
+            //clicking a marker opens a popup and zooms in
             mark.addListener("click", () => {
                 const googleMapsLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(marker.address)}`;
 
@@ -58,6 +63,7 @@ async function getMap() {
             });
         });
     } catch (err) {
+        //show a fallback message if the api key is missing or invalid
         console.error("Google Maps failed to load:", err);
         mapEl.innerHTML = `
             <div style="height:100%;display:flex;align-items:center;justify-content:center;background:#f1f5f9;border-radius:16px;flex-direction:column;gap:12px;color:#475569;padding:24px;text-align:center;">
@@ -81,10 +87,11 @@ async function getMap() {
 document.addEventListener('DOMContentLoaded', () => {
     getMap();
 
+    //order matches the .garage-info cards in the html
     const garages = [
-        { totalSpots: 2031, spotsTaken: 540 },  // Cottage Grove Parking Garage
-        { totalSpots: 1752, spotsTaken: 960 },   // Tropicana Parking Garage
-        { totalSpots: 534,  spotsTaken: 43 }     // University Gateway Parking Garage
+        { totalSpots: 2031, spotsTaken: 540 },  // cottage grove parking garage
+        { totalSpots: 1752, spotsTaken: 960 },   // tropicana parking garage
+        { totalSpots: 534,  spotsTaken: 43 }     // university gateway parking garage
     ];
 
     document.querySelectorAll('.garage-info').forEach((garageInfo, index) => {
@@ -92,17 +99,17 @@ document.addEventListener('DOMContentLoaded', () => {
         const spotsAvailable = totalSpots - spotsTaken;
         const occupancy = Math.round((spotsTaken / totalSpots) * 100);
 
-        // Correct available spots count
+        //update available spots count
         garageInfo.querySelector('.spots-number').textContent = spotsAvailable.toLocaleString();
 
-        // Capacity percentage text
+        //update capacity percentage text
         garageInfo.querySelector('.percentRemainder').textContent = `${occupancy}% Capacity`;
 
-        // Progress bar fill level
+        //set progress bar fill level
         const progressEl = garageInfo.querySelector('progress');
         progressEl.value = occupancy;
 
-        // Unified color tier — badge, progress bar, and spots number all match
+        //set badge, progress bar, and spots color based on occupancy
         const badge = garageInfo.querySelector('.status-badge');
         const spotsNumberEl = garageInfo.querySelector('.spots-number');
 

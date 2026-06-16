@@ -6,14 +6,17 @@
     <title>Parkify — UNLV Campus Parking</title>
     <meta name="description" content="Real-time parking garage capacity for UNLV campus">
     <meta name="keywords" content="UNLV, parking garage, UNLV parking, parkify">
+    <!--preconnect to google fonts for faster load-->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!--bootstrap for base styles-->
     <link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/bootstrap/4.0.0/css/bootstrap.min.css">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <section class="upper-body">
+        <!--top nav bar with logo and live indicator-->
         <header class="bar">
             <div class="nav-brand">
                 <div class="nav-logo">P</div>
@@ -29,16 +32,20 @@
         </header>
 
         <article class="content">
+            <!--google map, populated by script.js-->
             <div class="map-area">
                 <div class="map"></div>
             </div>
 
+            <!--scrollable list of garage cards-->
             <div class="garage-area">
                 <div class="garage-wrap">
 
+                    <!--cottage grove garage card-->
                     <div class="garage-info">
                         <div class="garage-header">
                             <h2>Cottage Grove Garage</h2>
+                            <!--badge text and color set by script.js based on occupancy-->
                             <span class="status-badge">—</span>
                         </div>
                         <div class="addr">
@@ -49,6 +56,7 @@
                                 1067 Cottage Grove Ave, Las Vegas, NV 89119
                             </a>
                         </div>
+                        <!--spots count, percentage, and progress bar filled in by script.js-->
                         <div class="info">
                             <div class="spots-display">
                                 <span class="spots-number">—</span>
@@ -61,6 +69,7 @@
                         </div>
                     </div>
 
+                    <!--tropicana garage card-->
                     <div class="garage-info">
                         <div class="garage-header">
                             <h2>Tropicana Garage</h2>
@@ -86,6 +95,7 @@
                         </div>
                     </div>
 
+                    <!--university gateway garage card-->
                     <div class="garage-info">
                         <div class="garage-header">
                             <h2>University Gateway Garage</h2>
@@ -116,6 +126,7 @@
         </article>
     </section>
 
+    <!--config.js must load before script.js so the api key is available-->
     <script src="config.js"></script>
     <script src="script.js"></script>
 </body>
