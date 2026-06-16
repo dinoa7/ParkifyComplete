@@ -1,3 +1,4 @@
+/* ── constants ───────────────────────────────── */
 :root {
     --red:          #b10202;
     --red-dark:     #8a0101;
@@ -15,6 +16,7 @@
     --transition:   0.2s ease;
 }
 
+/* ── reset ───────────────────────────────────────── */
 * {
     margin: 0;
     padding: 0;
@@ -23,13 +25,13 @@
 
 html, body {
     height: 100%;
-    overflow: hidden;
+    overflow: hidden; /* prevents page scroll */
     background-color: var(--bg);
     font-family: 'Inter', sans-serif;
     color: var(--text-primary);
 }
 
-/* ── Header ─────────────────────────────────────── */
+/* ── header ─────────────────────────────────────── */
 
 .upper-body {
     height: 100%;
@@ -37,6 +39,7 @@ html, body {
     flex-direction: column;
 }
 
+/* top nav bar */
 .bar {
     height: 56px;
     width: 100%;
@@ -46,7 +49,7 @@ html, body {
     justify-content: space-between;
     padding: 0 28px;
     box-shadow: 0 2px 12px rgba(177, 2, 2, 0.35);
-    flex-shrink: 0;
+    flex-shrink: 0; /* don't let the bar compress when content overflows */
 }
 
 .nav-brand {
@@ -55,6 +58,7 @@ html, body {
     gap: 12px;
 }
 
+/* p icon square in the nav */
 .nav-logo {
     width: 36px;
     height: 36px;
@@ -89,6 +93,7 @@ html, body {
     letter-spacing: 0.3px;
 }
 
+/* live pill in the top right corner */
 .nav-live {
     display: flex;
     align-items: center;
@@ -106,6 +111,7 @@ html, body {
     animation: pulse 2s infinite;
 }
 
+/* blink the live dot to indicate real time data */
 @keyframes pulse {
     0%, 100% { opacity: 1; }
     50%       { opacity: 0.4; }
@@ -118,15 +124,16 @@ html, body {
     letter-spacing: 0.5px;
 }
 
-/* ── Main layout ─────────────────────────────────── */
+/* ── main layout ─────────────────────────────────── */
 
+/* fill height */
 .content {
     flex: 1;
     display: flex;
     overflow: hidden;
 }
 
-/* ── Map ─────────────────────────────────────────── */
+/* ── map ─────────────────────────────────────────── */
 
 .map-area {
     width: 65%;
@@ -138,19 +145,20 @@ html, body {
     height: 100%;
     border-radius: var(--radius);
     box-shadow: var(--shadow-md);
-    overflow: hidden;
+    overflow: hidden; /* clips map tiles to the rounded corners */
 }
 
-/* ── Garage panel ────────────────────────────────── */
+/* ── garage panel ────────────────────────────────── */
 
 .garage-area {
     width: 35%;
     background-color: var(--bg);
     height: 100%;
-    overflow-y: auto;
+    overflow-y: auto; /* panel scrolls independently from the map */
     padding: 16px 14px;
 }
 
+/* thin scrollbar */
 .garage-area::-webkit-scrollbar { width: 4px; }
 .garage-area::-webkit-scrollbar-track { background: transparent; }
 .garage-area::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
@@ -161,7 +169,7 @@ html, body {
     gap: 14px;
 }
 
-/* ── Garage card ─────────────────────────────────── */
+/* ── garage card ─────────────────────────────────── */
 
 .garage-info {
     background: var(--card-bg);
@@ -195,7 +203,7 @@ html, body {
     letter-spacing: -0.2px;
 }
 
-/* ── Status badges ───────────────────────────────── */
+/* ── status badges ───────────────────────────────── */
 
 .status-badge {
     font-size: 11px;
@@ -222,7 +230,7 @@ html, body {
     color: #dc2626;
 }
 
-/* ── Address ─────────────────────────────────────── */
+/* ── address ─────────────────────────────────────── */
 
 .addr {
     display: flex;
@@ -252,7 +260,7 @@ html, body {
     text-decoration: underline;
 }
 
-/* ── Spots display ───────────────────────────────── */
+/* ── spots display ───────────────────────────────── */
 
 .info {
     display: flex;
@@ -267,6 +275,7 @@ html, body {
     gap: 6px;
 }
 
+/* numeric counter */
 .spots-number {
     font-size: 36px;
     font-weight: 700;
@@ -287,7 +296,7 @@ html, body {
     color: var(--text-secondary);
 }
 
-/* ── Progress bar ────────────────────────────────── */
+/* ── progress bar ────────────────────────────────── */
 
 .card__progress {
     width: 100%;
@@ -302,11 +311,13 @@ html, body {
     overflow: hidden;
 }
 
+/* track color */
 .card__progress progress::-webkit-progress-bar {
     background-color: #e2e8f0;
     border-radius: 100px;
 }
 
+/* fill colors vary by occupancy level */
 .card__progress progress.progress-green::-webkit-progress-value {
     background: linear-gradient(90deg, #22c55e, #4ade80);
     border-radius: 100px;
@@ -334,8 +345,9 @@ html, body {
     border-radius: 100px;
 }
 
-/* ── Responsive ──────────────────────────────────── */
+/* ── responsive ──────────────────────────────────── */
 
+/* stack map below the garage list */
 @media (max-width: 960px) {
     html, body {
         overflow: auto;
@@ -351,6 +363,7 @@ html, body {
         overflow: visible;
     }
 
+    /* map moves below the card list on small screens */
     .map-area {
         order: 2;
         width: 100%;
