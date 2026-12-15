@@ -6,6 +6,7 @@ services:
       - "8000:8000"
     environment:
       # firmware: real carCounter.ino in the host simulator (default)
+      # firmware-signed: the signed sketch, verified with the public demo key
       # python:   Python traffic simulator
       # serial:   a real Arduino; also uncomment the devices block below
       PARKIFY_INGEST: firmware
