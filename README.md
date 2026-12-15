@@ -1,4 +1,198 @@
-# ParkifyComplete
-Completed version of UNLV CS senior group project.
-Initial project was created as a group project during the Spring 2025 Semester
-However, the project was incomplete and I made it much closer to completion.
+<p align="center">
+  <img src="ParkifyDemo/logo%20for%20poster.png" alt="Parkify: parking made easy" width="420">
+</p>
+
+# UNLV Parkify
+
+[![CI](https://github.com/dinoa7/ParkifyComplete/actions/workflows/ci.yml/badge.svg)](https://github.com/dinoa7/ParkifyComplete/actions/workflows/ci.yml)
+
+Parkify counts cars entering and leaving a parking garage with ultrasonic sensors and shows live
+occupancy to drivers. An Arduino classifies what passes each sensor, a Raspberry Pi keeps the
+count in a database, and a web page and an iPhone app display it.
+
+It started as a UNLV Computer Science senior design project built by a team of four. The team
+version was not finished. I completed and revamped it on my own afterward: I fixed the firmware
+and the Pi software, and later added tests and a hardware-free demo. The [project history](#project-history) section
+says exactly which parts are which.
+
+<p align="center">
+  <img src="ParkifyDemo/hard1.png" alt="Sensor unit: ultrasonic sensor on the enclosure, Raspberry Pi on top" width="48%">
+  <img src="ParkifyDemo/hard3.png" alt="Inside the enclosure: Arduino and breadboard" width="48%">
+</p>
+<p align="center"><em>The prototype sensor unit. Left: ultrasonic sensor on the enclosure with the Raspberry Pi on top. Right: the Arduino and breadboard inside.</em></p>
+
+## Try it in one command (no hardware needed)
+
+```bash
+docker compose up --build
+```
+
+Open <http://localhost:8000> for a live dashboard and <http://localhost:8000/docs> for the API.
+
+The demo does not fake the detection logic. It compiles the real Arduino sketch
+(`ArduinoCode/carCounter.ino`, unmodified) for your computer, feeds it simulated echo timings
+from the two ultrasonic sensors, and pipes the serial lines it prints into the same Python code
+that runs on the Raspberry Pi. Only the physical sensors and the USB cable are simulated.
+
+## How it works
+
+```mermaid
+flowchart LR
+    S1["Ultrasonic sensor 1<br>(entry lane)"] --> A
+    S2["Ultrasonic sensor 2<br>(exit lane)"] --> A
+    A["Arduino<br>carCounter.ino<br>one state machine per sensor"]
+    A -- "USB serial, 9600 baud<br>CarEnters,1 / CarExits,2 / Human,1" --> P
+    P["Raspberry Pi<br>parking_db.py"] --> DB[("SQLite<br>parking.db")]
+    DB --> F["Flask server<br>parking-status.py"]
+    DB --> API["FastAPI service<br>api/app.py"]
+    F --> W["Website"]
+    API --> D["Live dashboard"]
+    SIM["Host simulator<br>(same sketch, fake sensors)"] -. "demo mode" .-> P
+```
+
+### Firmware: telling cars from people
+
+Each sensor gets its own small state machine, so the two lanes never block each other:
+
+```
+IDLE  --object closer than 50 cm-->  DETECTING  --event sent-->  COOLDOWN  --1 s-->  IDLE
+```
+
+While an object is in view, the firmware tracks how long it stays and how much its distance changes:
+
+| What the sensor sees | Classified as | Serial message |
+| --- | --- | --- |
+| Object holds a steady distance for 500 ms | Car | `CarEnters,1` or `CarExits,2` |
+| Object is gone in under 200 ms | Person walking past | `Human,<sensor>` |
+| Distance jumps by more than 10 cm | Person (erratic movement) | `Human,<sensor>` |
+
+The one second cooldown stops one car from being counted twice. The Pi ignores `Human` messages,
+so pedestrians never change the count.
+
+The prototype runs on an Arduino UNO R4 WiFi. The sketch uses only the core Arduino API, so it
+also builds for a classic Uno.
+
+| Signal | Arduino pin |
+| --- | --- |
+| Sensor 1 trigger / echo | 9 / 10 |
+| Sensor 2 trigger / echo | 11 / 12 |
+
+### Raspberry Pi
+
+`Raspberry Pi/parking_db.py` reads the serial port, reconnects on its own if the cable drops,
+and writes each entry and exit to SQLite (per-floor occupancy plus an event log).
+`Raspberry Pi/parking-status.py` is a small Flask server that serves the website and the
+occupancy as JSON. `startup.sh` and `INSTRUCTIONS.txt` describe the boot setup and wiring order
+used on the prototype.
+
+### Clients
+
+<p align="center">
+  <img src="ParkifyDemo/webpage%20final.PNG" alt="Parkify website with a map and garage cards" width="62%">
+  <img src="ParkifyDemo/app2.png" alt="Parkify iPhone app" width="18%">
+  <img src="ParkifyDemo/app3.png" alt="Parkify iPhone app garage list" width="18%">
+</p>
+
+- **Website** (`Website/`): Google Map of the three UNLV garages with capacity cards.
+- **iPhone app** (`IPhoneApp/`): SwiftUI and MapKit, with a Core Motion check that blocks use while driving.
+
+Both clients currently show fixed sample numbers for the three garages. They are not wired to
+the live count yet. The new dashboard at `/` in the API is the view that reads live data.
+
+## Testing embedded code without the board
+
+The firmware is tested on a PC by compiling the unmodified `.ino` against a small mock of the
+Arduino API (`ArduinoCode/host/arduino_mock.h`). The mock provides a virtual clock and turns a
+scripted distance into the echo time `pulseIn()` would return, so tests can say "a car sits at
+30 cm for 0.8 s" and check the serial output.
+
+```bash
+make -C ArduinoCode/host test
+```
+
+The 14 tests cover car, pedestrian and erratic-movement classification, the distance threshold,
+the cooldown, both sensors firing at once, and the message format the Pi parser expects. Two
+tests pin down known limitations of the current thresholds instead of hiding them:
+
+- A car that clears the sensor between 200 ms and 500 ms reads as `Human`.
+- A car that parks under a sensor is reported again after every cooldown.
+
+The Python side has 33 tests (`python -m pytest`) covering the database, the serial protocol,
+reconnect behaviour, both web servers, and an end-to-end run where the simulated firmware's
+output drives the real Pi reader. GitHub Actions runs everything, compiles the sketch for an
+classic Arduino Uno with `avr-gcc` as a build check (the UNO R4 WiFi build is done in the
+Arduino IDE), and builds the Docker image on every push.
+
+## Running it
+
+### On the real hardware (original flow, unchanged)
+
+1. Wire the sensors, Arduino and Pi in the order given in `INSTRUCTIONS.txt`.
+2. Flash `ArduinoCode/carCounter.ino` with the Arduino IDE (board: Arduino UNO R4 WiFi).
+3. On the Pi: `pip install -r "Raspberry Pi/requirements.txt"`
+4. `python3 "Raspberry Pi/parking_db.py"` to start counting.
+5. `python3 "Raspberry Pi/parking-status.py"` to serve the site and JSON on port 5000.
+
+The serial port defaults to `/dev/ttyACM0`. Set `PARKIFY_SERIAL_PORT` to change it.
+For the map, copy `Website/config.example.js` to `Website/config.js` and add a Google Maps key.
+
+### Without hardware, without Docker
+
+```bash
+pip install -r requirements-dev.txt
+make -C ArduinoCode/host firmware_sim            # optional, needs g++
+
+python3 "Raspberry Pi/parking_db.py" --demo firmware   # real sketch in the simulator
+python3 "Raspberry Pi/parking_db.py" --demo            # pure Python traffic, no compiler needed
+
+# or the API with a built-in feed and dashboard:
+PARKIFY_INGEST=firmware uvicorn app:app --app-dir api --port 8000
+```
+
+`PARKIFY_INGEST` can be `firmware`, `python`, `serial` (a real Arduino) or `none` (read only).
+
+### API
+
+| Endpoint | Returns |
+| --- | --- |
+| `GET /api/parking-status` | Occupancy for every floor (same JSON as the Flask server) |
+| `GET /api/floors/{n}` | One floor |
+| `GET /api/recent-events?limit=10` | Latest entries and exits |
+| `GET /health` | Service and database state |
+| `GET /docs` | Interactive OpenAPI docs |
+
+## Repository layout
+
+```
+ArduinoCode/carCounter.ino    Firmware (the sketch that runs on the board)
+ArduinoCode/host/             PC build of the firmware: Arduino mock, unit tests, simulator
+Raspberry Pi/                 Serial reader, SQLite layer, Flask server, fake serial ports
+api/                          FastAPI service and live dashboard
+Website/                      Public web page, plus demo.py (GPIO proof of concept)
+IPhoneApp/                    SwiftUI app (Xcode project)
+tests/                        Python tests
+ParkifyDemo/                  Poster, slides, hardware photos, UML
+```
+
+## Project history
+
+**Senior design (team of four).** The concept, the hardware prototype in the photos, the first
+versions of the Arduino sketch and Pi scripts, the website, the iPhone app, and the poster and
+slides in `ParkifyDemo/`. `Website/demo.py` is from this stage: a GPIO-only fallback the team
+used at the judging demo because the Arduino link and campus Wi-Fi were unreliable.
+
+**My follow-up work (June 2026).** Rewrote the firmware as the non-blocking per-sensor state
+machine described above, rewrote the Pi serial parsing with automatic reconnect, fixed the
+Flask routes and file paths, removed a committed API key, and refreshed the website UI.
+
+**Added later (December 2026), with AI assistance.** The host-side firmware tests and simulator,
+demo mode, the FastAPI service and dashboard, Docker, the Python test suite, CI, and this
+README. The firmware sketch was not changed in this stage. These additions have been run in the
+simulator and in CI, not on the physical prototype.
+
+The full senior design poster is at [`ParkifyDemo/PosterFinal.png`](ParkifyDemo/PosterFinal.png)
+and the UML diagram at [`ParkifyDemo/UML.png`](ParkifyDemo/UML.png).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

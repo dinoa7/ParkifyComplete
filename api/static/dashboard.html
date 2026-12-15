@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parkify Live Dashboard</title>
+<style>
+  :root { --red:#b4232a; --ink:#1f2933; --muted:#64748b; --line:#e2e8f0; --bg:#f8fafc; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:12px; padding:16px 24px; background:#fff; border-bottom:3px solid var(--red); }
+  .logo { width:38px; height:38px; border-radius:9px; background:var(--red); color:#fff; display:grid; place-items:center; font-weight:800; font-size:20px; }
+  header h1 { font-size:19px; margin:0; } header small { color:var(--muted); display:block; font-size:12px; }
+  .pill { margin-left:auto; font-size:12px; padding:4px 10px; border-radius:99px; background:#fee2e2; color:var(--red); font-weight:600; }
+  .pill.ok { background:#dcfce7; color:#166534; }
+  main { max-width:960px; margin:24px auto; padding:0 16px; display:grid; gap:20px; grid-template-columns:1fr 320px; }
+  @media (max-width:760px){ main { grid-template-columns:1fr; } }
+  section { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 20px; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:0 0 14px; }
+  .total { font-size:40px; font-weight:800; } .total span { font-size:15px; color:var(--muted); font-weight:500; }
+  .floor { margin:14px 0; } .floor-top { display:flex; justify-content:space-between; font-weight:600; }
+  .bar { height:12px; background:#f1f5f9; border-radius:99px; overflow:hidden; margin-top:6px; }
+  .fill { height:100%; width:0; border-radius:99px; transition:width .5s, background .5s; }
+  ul { list-style:none; margin:0; padding:0; font-size:14px; }
+  li { display:flex; justify-content:space-between; padding:7px 0; border-bottom:1px solid var(--line); }
+  li:last-child { border-bottom:0; } .t { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .entry { color:#166534; font-weight:600; } .exit { color:var(--red); font-weight:600; }
+  footer { text-align:center; color:var(--muted); font-size:12px; margin:8px 0 28px; }
+  a { color:var(--red); }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">P</div>
+  <div><h1>Parkify</h1><small>Live garage occupancy from Arduino ultrasonic sensors</small></div>
+  <span id="mode" class="pill">connecting</span>
+</header>
+<main>
+  <section>
+    <h2>Garage occupancy</h2>
+    <div class="total" id="total">0 <span>cars parked</span></div>
+    <div id="floors"></div>
+  </section>
+  <section>
+    <h2>Recent sensor events</h2>
+    <ul id="events"><li>Waiting for data</li></ul>
+  </section>
+</main>
+<footer>Polling <code>/api/parking-status</code> every 2 s. API docs at <a href="/docs">/docs</a>.</footer>
+<script>
+const color = p => p < 50 ? '#16a34a' : p < 70 ? '#d97706' : '#dc2626';
+const label = { entry: 'Car entered', exit: 'Car exited' };
+const modeText = { firmware: 'demo: firmware simulator', python: 'demo: simulated traffic', serial: 'live: Arduino', none: 'read only' };
+
+async function refresh() {
+  try {
+    const [s, ev] = await Promise.all([
+      fetch('/api/parking-status').then(r => { if (!r.ok) throw r; return r.json(); }),
+      fetch('/api/recent-events?limit=12').then(r => r.json()),
+    ]);
+    document.getElementById('total').innerHTML = `${s.total_cars} <span>cars parked</span>`;
+    document.getElementById('floors').innerHTML = Object.entries(s.floor_counts).map(([n, f]) => `
+      <div class="floor">
+        <div class="floor-top"><span>Floor ${n}</span><span>${f.occupied} / ${f.total}</span></div>
+        <div class="bar"><div class="fill" style="width:${f.percentage}%;background:${color(f.percentage)}"></div></div>
+      </div>`).join('');
+    document.getElementById('events').innerHTML = ev.length ? ev.map(e => {
+      const kind = e.event_type.startsWith('move') ? 'move' : e.event_type;
+      const text = label[kind] || e.event_type.replace(/_/g, ' ');
+      return `<li><span class="${kind}">${text} (floor ${e.floor_number})</span><span class="t">${e.timestamp.slice(11, 19)}</span></li>`;
+    }).join('') : '<li>No events yet</li>';
+  } catch (err) {
+    document.getElementById('events').innerHTML = '<li>API not ready yet</li>';
+  }
+}
+
+fetch('/health').then(r => r.json()).then(h => {
+  const el = document.getElementById('mode');
+  el.textContent = modeText[h.ingest] || h.ingest;
+  el.classList.toggle('ok', h.ingest === 'serial');
+});
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
