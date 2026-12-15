@@ -35,5 +35,5 @@ for f in "$CORE"/cores/arduino/*.S;   do avr-gcc $FLAGS -x assembler-with-cpp -c
 
 avr-g++ $FLAGS $CXXFLAGS -Wall -c "$OUT/sketch.cpp" -o "$OUT/sketch.o"
 avr-gcc -mmcu=atmega328p -Os -Wl,--gc-sections -o "$OUT/firmware.elf" "$OUT/sketch.o" "$OUT"/core/*.o -lm
-avr-size --mcu=atmega328p -C "$OUT/firmware.elf" | grep -E "Program|Data"
+avr-size "$OUT/firmware.elf"   # text + data must fit in 32256 bytes of flash
 echo "Built $OUT/firmware.elf"
