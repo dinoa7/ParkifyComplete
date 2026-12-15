@@ -16,3 +16,6 @@ __pycache__/
 # Xcode per-user state (binary, machine-specific)
 xcuserdata/
 *.xcuserstate
+
+# Test and build output
+.pytest_cache/

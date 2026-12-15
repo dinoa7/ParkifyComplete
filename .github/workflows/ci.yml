@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: Firmware logic tests and AVR build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host-side tests of carCounter.ino
+        run: make -C ArduinoCode/host test
+      - name: Compile the sketch for Arduino Uno
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-avr avr-libc
+          ./scripts/build_firmware_avr.sh
+
+  python:
+    name: Pi software and API tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest
+
+  docker:
+    name: Docker image builds and serves
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t parkify .
+      - name: Start the container and query the API
+        run: |
+          docker run -d --name parkify -p 8000:8000 -e PARKIFY_SPEED=20 parkify
+          for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 1; done
+          curl -sf localhost:8000/api/parking-status

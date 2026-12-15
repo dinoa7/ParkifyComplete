@@ -1,0 +1,148 @@
+"""Parkify REST API (FastAPI).
+
+A typed, documented API over the same SQLite database the Raspberry Pi writes.
+It reuses parking_db.py from "Raspberry Pi/" so there is one source of truth for
+the schema and queries. The original Flask server (Raspberry Pi/parking-status.py)
+still works and is unchanged.
+
+Run locally:   uvicorn app:app --app-dir api --port 8000
+Interactive docs: http://localhost:8000/docs
+
+PARKIFY_INGEST picks what feeds the database while the API runs:
+  firmware  real carCounter.ino in the host simulator (default in Docker)
+  python    Python traffic simulator
+  serial    a real Arduino on PARKIFY_SERIAL_PORT (default /dev/ttyACM0)
+  none      read only; another process (for example parking_db.py) writes the DB
+"""
+import os
+import sqlite3
+import sys
+import threading
+from contextlib import asynccontextmanager
+from typing import Dict, List
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+PI_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'Raspberry Pi'))
+sys.path.insert(0, PI_DIR)
+
+import parking_db  # noqa: E402  (path set up above)
+
+STATIC_DIR = os.path.join(os.path.dirname(__file__), 'static')
+FLOORS = {1: 10, 2: 15, 3: 20}  #same layout parking_db.py uses on the Pi
+INGEST_MODES = ('none', 'python', 'firmware', 'serial')
+
+
+class FloorStatus(BaseModel):
+    occupied: int
+    total: int
+    percentage: float
+
+
+class ParkingStatus(BaseModel):
+    total_floors: int
+    total_cars: int
+    floor_counts: Dict[int, FloorStatus]
+
+
+class ParkingEvent(BaseModel):
+    event_type: str
+    floor_number: int
+    timestamp: str
+
+
+class Health(BaseModel):
+    status: str
+    ingest: str
+    database_ready: bool
+
+
+def ingest_mode() -> str:
+    mode = os.environ.get('PARKIFY_INGEST', 'none').lower()
+    if mode not in INGEST_MODES:
+        raise ValueError(f"PARKIFY_INGEST must be one of {INGEST_MODES}, got {mode!r}")
+    return mode
+
+
+def start_ingest(app: FastAPI, mode: str, speed: float) -> None:
+    """Initialise the DB and start the serial reader on a daemon thread."""
+    parking_db.init_db(floors=len(FLOORS), spaces_per_floor=FLOORS)
+    if mode == 'serial':
+        connect = parking_db.open_arduino_serial
+    else:
+        from fake_serial import open_demo_serial
+        connect = lambda: open_demo_serial(mode, speed, FLOORS[1])  # noqa: E731
+
+    def opener():
+        app.state.port = connect()  #kept so shutdown can close it
+        return app.state.port
+
+    threading.Thread(target=parking_db.process_arduino_input, args=(opener,),
+                     daemon=True, name=f"ingest-{mode}").start()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    mode = ingest_mode()
+    app.state.ingest = mode
+    app.state.port = None
+    if mode != 'none':
+        start_ingest(app, mode, float(os.environ.get('PARKIFY_SPEED', '1')))
+    yield
+    if app.state.port is not None:
+        app.state.port.close()  #stops the simulator; the reader thread then idles
+
+
+app = FastAPI(
+    title="Parkify API",
+    description="Live occupancy for UNLV parking garages, fed by Arduino ultrasonic sensors.",
+    version="2.0.0",
+    lifespan=lifespan,
+)
+
+
+def _db_ready() -> bool:
+    try:
+        parking_db.get_parking_status()
+        return True
+    except (sqlite3.Error, TypeError):
+        #no tables yet, or the lot row is missing (fetchone() returned None)
+        return False
+
+
+@app.get("/health", response_model=Health)
+def health():
+    return Health(status="ok", ingest=app.state.ingest, database_ready=_db_ready())
+
+
+@app.get("/api/parking-status", response_model=ParkingStatus)
+def parking_status():
+    """Current occupancy for every floor. Same JSON shape as the Flask server."""
+    if not _db_ready():
+        raise HTTPException(503, "Database not initialised. Start an ingest mode or run parking_db.py.")
+    return parking_db.get_parking_status()
+
+
+@app.get("/api/floors/{floor}", response_model=FloorStatus)
+def floor_status(floor: int):
+    if not _db_ready():
+        raise HTTPException(503, "Database not initialised.")
+    floors = parking_db.get_parking_status()['floor_counts']
+    if floor not in floors:
+        raise HTTPException(404, f"Floor {floor} does not exist")
+    return floors[floor]
+
+
+@app.get("/api/recent-events", response_model=List[ParkingEvent])
+def recent_events(limit: int = Query(10, ge=1, le=100)):
+    """Most recent entries, exits and moves, newest first."""
+    if not _db_ready():
+        raise HTTPException(503, "Database not initialised.")
+    return [dict(e, timestamp=str(e['timestamp'])) for e in parking_db.get_recent_events(limit)]
+
+
+@app.get("/", include_in_schema=False)
+def dashboard():
+    return FileResponse(os.path.join(STATIC_DIR, 'dashboard.html'))
