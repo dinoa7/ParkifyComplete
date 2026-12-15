@@ -1,0 +1,5 @@
+# Runtime dependencies for the Raspberry Pi scripts
+flask>=2.3
+pyserial>=3.5
+# only needed by Website/demo.py (reads a sensor straight from the Pi's GPIO pins)
+gpiozero>=2.0

@@ -1,0 +1,14 @@
+# docker compose up --build   ->  dashboard at http://localhost:8000, API docs at /docs
+services:
+  parkify:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      # firmware: real carCounter.ino in the host simulator (default)
+      # python:   Python traffic simulator
+      # serial:   a real Arduino; also uncomment the devices block below
+      PARKIFY_INGEST: firmware
+      PARKIFY_SPEED: "3"
+    # devices:
+    #   - /dev/ttyACM0:/dev/ttyACM0

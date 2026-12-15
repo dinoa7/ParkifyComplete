@@ -5,8 +5,9 @@ import time
 from datetime import datetime
 
 #absolute path so the db lands next to this script regardless of working directory
-DB_NAME = os.path.join(os.path.dirname(__file__), 'parking.db')
-SERIAL_PORT = '/dev/ttyACM0'
+#PARKIFY_DB and PARKIFY_SERIAL_PORT override the defaults (used by Docker and the tests)
+DB_NAME = os.environ.get('PARKIFY_DB', os.path.join(os.path.dirname(__file__), 'parking.db'))
+SERIAL_PORT = os.environ.get('PARKIFY_SERIAL_PORT', '/dev/ttyACM0')
 BAUD_RATE = 9600
 
 
@@ -81,7 +82,7 @@ def update_car_count(floor, change):
         c.execute(
             "INSERT INTO parking_events (event_type, floor_number, timestamp) "
             "VALUES (?, ?, ?)",
-            (event_type, floor, datetime.now())
+            (event_type, floor, datetime.now().isoformat(sep=' '))
         )
 
         conn.commit()
@@ -115,7 +116,7 @@ def move_car(from_floor, to_floor):
         c.execute(
             "INSERT INTO parking_events (event_type, floor_number, timestamp) "
             "VALUES (?, ?, ?)",
-            (f"move_{from_floor}_to_{to_floor}", to_floor, datetime.now())
+            (f"move_{from_floor}_to_{to_floor}", to_floor, datetime.now().isoformat(sep=' '))
         )
 
         conn.commit()
@@ -164,16 +165,50 @@ def get_parking_status():
     }
 
 
-def process_arduino_input():
-    """Read serial messages from the Arduino and update the database.
+def handle_message(line):
+    """Apply one serial message from the Arduino to the database.
 
     Expected message format from Arduino: "CarEnters,1" / "CarExits,2" / "Human,1"
+    Returns the event type that was applied, or None if the line was ignored.
+    Raises ValueError if the sensor id is not a number.
+    """
+    parts = line.split(',')
+    if len(parts) != 2:
+        print(f"Invalid input format: {line}")
+        return None
+
+    event_type = parts[0]
+    sensor_id = int(parts[1])
+
+    if event_type == "CarEnters":
+        update_car_count(1, 1)
+        print(f"Car entered (Sensor {sensor_id}).")
+        return event_type
+    elif event_type == "CarExits":
+        update_car_count(1, -1)
+        print(f"Car exited (Sensor {sensor_id}).")
+        return event_type
+    #human events are intentionally ignored
+    return None
+
+
+def open_arduino_serial():
+    """Open the real Arduino serial port."""
+    ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1)
+    time.sleep(2)  #allow connection to stabilize
+    return ser
+
+
+def process_arduino_input(open_serial=open_arduino_serial):
+    """Read serial messages from the Arduino and update the database.
+
+    open_serial returns an object with in_waiting and readline(), like
+    serial.Serial. It defaults to the real port; demo mode passes a fake one.
     Outer loop reconnects automatically if the serial connection drops.
     """
     while True:  #outer loop — reconnects on serial failure
         try:
-            ser = serial.Serial(SERIAL_PORT, BAUD_RATE, timeout=1)
-            time.sleep(2)  #allow connection to stabilize
+            ser = open_serial()
             print("Connected to Arduino.")
         except serial.SerialException as e:
             print(f"Error connecting to Arduino: {e}. Retrying in 5s...")
@@ -181,26 +216,16 @@ def process_arduino_input():
             continue
 
         while True:  #inner loop — reads messages
+            line = ''
             try:
                 if ser.in_waiting > 0:
-                    line = ser.readline().decode('utf-8').strip()
+                    #errors='replace' keeps a garbled byte (common right after the
+                    #Arduino resets) from stopping the loop
+                    line = ser.readline().decode('utf-8', errors='replace').strip()
                     print(f"Received: {line}")
-
-                    parts = line.split(',')
-                    if len(parts) == 2:
-                        event_type = parts[0]
-                        sensor_id = int(parts[1])
-
-                        if event_type == "CarEnters":
-                            update_car_count(1, 1)
-                            print(f"Car entered (Sensor {sensor_id}).")
-                        elif event_type == "CarExits":
-                            update_car_count(1, -1)
-                            print(f"Car exited (Sensor {sensor_id}).")
-                        #human events are intentionally ignored
-
-                    else:
-                        print(f"Invalid input format: {line}")
+                    handle_message(line)
+                else:
+                    time.sleep(0.01)  #avoid spinning a CPU core while the line is idle
 
             except serial.SerialException as e:
                 print(f"Serial error: {e}. Reconnecting...")
@@ -231,8 +256,25 @@ def get_recent_events(limit=10):
 
 
 if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Parkify Raspberry Pi serial reader")
+    parser.add_argument(
+        "--demo", nargs="?", const="python", choices=["python", "firmware"],
+        help="run without hardware: 'python' simulates traffic in Python, "
+             "'firmware' runs the real Arduino sketch in the host simulator")
+    parser.add_argument("--speed", type=float, default=1.0,
+                        help="demo speed multiplier (default 1.0)")
+    args = parser.parse_args()
+
     spaces_per_floor = {1: 10, 2: 15, 3: 20}
     init_db(floors=3, spaces_per_floor=spaces_per_floor)
     print("Database initialized.")
-    print("Waiting for Arduino inputs...")
-    process_arduino_input()
+
+    if args.demo:
+        from fake_serial import open_demo_serial
+        print(f"Demo mode ({args.demo}): no Arduino needed.")
+        process_arduino_input(lambda: open_demo_serial(args.demo, args.speed, spaces_per_floor[1]))
+    else:
+        print("Waiting for Arduino inputs...")
+        process_arduino_input()

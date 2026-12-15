@@ -1,0 +1,8 @@
+.git
+ParkifyDemo
+IPhoneApp
+docs
+**/__pycache__
+**/*.db
+ArduinoCode/host/test_car_counter
+ArduinoCode/host/firmware_sim
