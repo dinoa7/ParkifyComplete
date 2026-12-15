@@ -11,8 +11,8 @@ occupancy to drivers. An Arduino classifies what passes each sensor, a Raspberry
 count in a database, and a web page and an iPhone app display it.
 
 It started as a UNLV Computer Science senior design project built by a team of four. The team
-version was not finished. I came back to it afterward, fixed the firmware and the Pi software,
-and later added tests and a hardware-free demo. The [project history](#project-history) section
+version was not finished. I completed and revamped it on my own afterward: I fixed the firmware
+and the Pi software, and later added tests and a hardware-free demo. The [project history](#project-history) section
 says exactly which parts are which.
 
 <p align="center">
@@ -69,6 +69,9 @@ While an object is in view, the firmware tracks how long it stays and how much i
 The one second cooldown stops one car from being counted twice. The Pi ignores `Human` messages,
 so pedestrians never change the count.
 
+The prototype runs on an Arduino UNO R4 WiFi. The sketch uses only the core Arduino API, so it
+also builds for a classic Uno.
+
 | Signal | Arduino pin |
 | --- | --- |
 | Sensor 1 trigger / echo | 9 / 10 |
@@ -117,14 +120,15 @@ tests pin down known limitations of the current thresholds instead of hiding the
 The Python side has 33 tests (`python -m pytest`) covering the database, the serial protocol,
 reconnect behaviour, both web servers, and an end-to-end run where the simulated firmware's
 output drives the real Pi reader. GitHub Actions runs everything, compiles the sketch for an
-Arduino Uno with `avr-gcc`, and builds the Docker image on every push.
+classic Arduino Uno with `avr-gcc` as a build check (the UNO R4 WiFi build is done in the
+Arduino IDE), and builds the Docker image on every push.
 
 ## Running it
 
 ### On the real hardware (original flow, unchanged)
 
 1. Wire the sensors, Arduino and Pi in the order given in `INSTRUCTIONS.txt`.
-2. Flash `ArduinoCode/carCounter.ino` with the Arduino IDE.
+2. Flash `ArduinoCode/carCounter.ino` with the Arduino IDE (board: Arduino UNO R4 WiFi).
 3. On the Pi: `pip install -r "Raspberry Pi/requirements.txt"`
 4. `python3 "Raspberry Pi/parking_db.py"` to start counting.
 5. `python3 "Raspberry Pi/parking-status.py"` to serve the site and JSON on port 5000.
