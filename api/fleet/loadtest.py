@@ -39,26 +39,27 @@ def free_port() -> int:
 
 @contextlib.contextmanager
 def mosquitto(port: int):
-    """A throwaway local broker on 127.0.0.1:port."""
+    """A throwaway local broker on 127.0.0.1:port.
+
+    No config file is used (Ubuntu's AppArmor profile blocks mosquitto from reading
+    one outside /etc/mosquitto). `-p` alone means localhost only, anonymous allowed.
+    """
     binary = shutil.which("mosquitto") or "/usr/sbin/mosquitto"
     if not os.path.exists(binary):
         raise SystemExit("mosquitto not found. Install it (apt install mosquitto) or use Docker.")
-    with tempfile.TemporaryDirectory() as tmp:
-        conf = os.path.join(tmp, "mosquitto.conf")
-        with open(conf, "w") as f:
-            f.write(f"listener {port} 127.0.0.1\nallow_anonymous true\npersistence false\n"
-                    "max_queued_messages 100000\n")
-        proc = subprocess.Popen([binary, "-c", conf], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        try:
-            for _ in range(50):
-                with socket.socket() as s:
-                    if s.connect_ex(("127.0.0.1", port)) == 0:
-                        break
-                time.sleep(0.1)
-            yield proc
-        finally:
-            proc.terminate()
-            proc.wait(timeout=5)
+    proc = subprocess.Popen([binary, "-p", str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    try:
+        for _ in range(100):
+            with socket.socket() as s:
+                if s.connect_ex(("127.0.0.1", port)) == 0:
+                    break
+            if proc.poll() is not None:
+                raise SystemExit("mosquitto exited: " + proc.stderr.read().decode(errors="replace")[-500:])
+            time.sleep(0.1)
+        yield proc
+    finally:
+        proc.terminate()
+        proc.wait(timeout=5)
 
 
 @contextlib.contextmanager

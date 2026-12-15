@@ -206,21 +206,28 @@ def free_port():
 
 
 class Broker:
+    """A throwaway Mosquitto on a random local port.
+
+    Started as `mosquitto -p PORT` with no config file: in that mode the broker
+    listens on localhost only and allows anonymous clients. A config file is
+    avoided on purpose, because Ubuntu's AppArmor profile for mosquitto stops
+    it reading files outside /etc/mosquitto.
+    """
+
     def __init__(self, tmp_path):
         self.port = free_port()
-        self.conf = tmp_path / 'mosquitto.conf'
-        self.conf.write_text(f"listener {self.port} 127.0.0.1\nallow_anonymous true\npersistence false\n")
+        self.log = tmp_path / 'mosquitto.log'
         self.proc = None
 
     def start(self):
-        self.proc = subprocess.Popen([MOSQUITTO, '-c', str(self.conf)],
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(100):
+        with open(self.log, 'ab') as log:
+            self.proc = subprocess.Popen([MOSQUITTO, '-p', str(self.port)], stdout=log, stderr=log)
+        for _ in range(200):
             with socket.socket() as s:
                 if s.connect_ex(('127.0.0.1', self.port)) == 0:
                     return
             time.sleep(0.05)
-        raise RuntimeError('mosquitto did not start')
+        raise RuntimeError('mosquitto did not start: ' + self.log.read_text(errors='replace')[-800:])
 
     def stop(self):
         if self.proc:
