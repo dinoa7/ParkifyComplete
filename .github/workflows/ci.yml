@@ -44,3 +44,6 @@ jobs:
           docker run -d --name parkify -p 8000:8000 -e PARKIFY_SPEED=20 parkify
           for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 1; done
           curl -sf localhost:8000/api/parking-status
+      - name: Camera model counts spaces in a sample photo
+        run: |
+          curl -sf localhost:8000/api/camera/samples/ufpr04-busy/analysis | python3 -c "import json,sys; r=json.load(sys.stdin); print(r['spots_found'], 'spaces,', r['free'], 'free'); assert r['spots_found'] > 20"

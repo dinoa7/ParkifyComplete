@@ -99,6 +99,25 @@ used on the prototype.
 Both clients currently show fixed sample numbers for the three garages. They are not wired to
 the live count yet. The new dashboard at `/` in the API is the view that reads live data.
 
+## Camera occupancy with YOLO (added later)
+
+The gate sensors count cars going in and out. They cannot say which spaces are free, and one
+missed car makes the count drift. As a second, independent measurement, `vision/` has a small
+YOLO model that looks at a photo of a car park and marks each space empty or occupied.
+
+<p align="center"><img src="docs/images/camera-demo.jpg" alt="Camera demo page: detected empty and occupied spaces" width="80%"></p>
+
+It is trained and tested on the public PKLot dataset, split by day. On days the model never
+saw, from the same three camera views, it finds 99.2% of the labelled spaces and gets the
+status right for 98.6% of those. It does not transfer to a new camera view: a model trained
+without one of the three views found only 2.9% of that view's spaces, so it needs training
+photos from each camera it is used with. Run the Docker demo and open
+<http://localhost:8000/camera>, or read [`vision/README.md`](vision/README.md) for the data,
+the numbers and the limits.
+
+This is a software experiment on dataset photos. No camera was ever fitted to the Parkify
+prototype, and the model does not feed the garage counts.
+
 ## Testing embedded code without the board
 
 The firmware is tested on a PC by compiling the unmodified `.ino` against a small mock of the
@@ -158,6 +177,7 @@ PARKIFY_INGEST=firmware uvicorn app:app --app-dir api --port 8000
 | `GET /api/parking-status` | Occupancy for every floor (same JSON as the Flask server) |
 | `GET /api/floors/{n}` | One floor |
 | `GET /api/recent-events?limit=10` | Latest entries and exits |
+| `GET /camera`, `POST /api/camera/analyze` | Camera demo page and free-space count for a photo ([details](vision/README.md)) |
 | `GET /health` | Service and database state |
 | `GET /docs` | Interactive OpenAPI docs |
 
@@ -170,6 +190,7 @@ Raspberry Pi/                 Serial reader, SQLite layer, Flask server, fake se
 api/                          FastAPI service and live dashboard
 Website/                      Public web page, plus demo.py (GPIO proof of concept)
 IPhoneApp/                    SwiftUI app (Xcode project)
+vision/                       YOLO camera occupancy: training, evaluation, exported model (AGPL-3.0)
 tests/                        Python tests
 ParkifyDemo/                  Poster, slides, hardware photos, UML
 ```
@@ -190,9 +211,14 @@ demo mode, the FastAPI service and dashboard, Docker, the Python test suite, CI,
 README. The firmware sketch was not changed in this stage. These additions have been run in the
 simulator and in CI, not on the physical prototype.
 
+The camera occupancy model in `vision/` is also from this stage. It was trained and tested on
+the public PKLot dataset only and has never been run against a camera on the prototype.
+
 The full senior design poster is at [`ParkifyDemo/PosterFinal.png`](ParkifyDemo/PosterFinal.png)
 and the UML diagram at [`ParkifyDemo/UML.png`](ParkifyDemo/UML.png).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The one exception is `vision/`: its training code and model
+weights are AGPL-3.0 because they use Ultralytics YOLO, and its sample photos are from PKLot
+(CC BY 4.0). See [`vision/LICENSE-NOTICE.md`](vision/LICENSE-NOTICE.md).

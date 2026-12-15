@@ -29,6 +29,7 @@ PI_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'Raspberr
 sys.path.insert(0, PI_DIR)
 
 import parking_db  # noqa: E402  (path set up above)
+import camera  # noqa: E402  (optional camera occupancy model, see vision/)
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), 'static')
 FLOORS = {1: 10, 2: 15, 3: 20}  #same layout parking_db.py uses on the Pi
@@ -141,6 +142,9 @@ def recent_events(limit: int = Query(10, ge=1, le=100)):
     if not _db_ready():
         raise HTTPException(503, "Database not initialised.")
     return [dict(e, timestamp=str(e['timestamp'])) for e in parking_db.get_recent_events(limit)]
+
+
+app.include_router(camera.router)
 
 
 @app.get("/", include_in_schema=False)

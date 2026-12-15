@@ -19,3 +19,7 @@ xcuserdata/
 
 # Test and build output
 .pytest_cache/
+
+# YOLO training output (the exported model in vision/weights/ is committed)
+runs/
+*.pt

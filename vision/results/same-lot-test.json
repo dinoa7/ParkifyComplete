@@ -1,0 +1,18 @@
+{
+  "images": 240,
+  "spots": 22080,
+  "spot_recall": 0.9924,
+  "status_accuracy": 0.9864,
+  "end_to_end_accuracy": 0.9788,
+  "extra_detections_per_image": 5.1,
+  "free_count_mae": 1.76,
+  "free_count_median_error": 0.0,
+  "spots_per_image": 92.0,
+  "confusion": {
+    "empty_as_empty": 12886,
+    "empty_as_occupied": 285,
+    "occupied_as_empty": 14,
+    "occupied_as_occupied": 8727
+  },
+  "ms_per_image_cpu": 166.6
+}

@@ -1,0 +1,58 @@
+{
+  "samples": [
+    {
+      "name": "pucpr-quiet",
+      "file": "pucpr-quiet.jpg",
+      "label": "PUCPR (tenth-floor view, 2012), quiet",
+      "source": "PUCPR_2012-11-20_12_54_41.jpg",
+      "credit": "PKLot dataset, Almeida et al. 2015, CC BY 4.0 (recompressed)",
+      "labelled_spaces": 195,
+      "labelled_free": 123
+    },
+    {
+      "name": "pucpr-busy",
+      "file": "pucpr-busy.jpg",
+      "label": "PUCPR (tenth-floor view, 2012), busy",
+      "source": "PUCPR_2012-11-20_10_54_40.jpg",
+      "credit": "PKLot dataset, Almeida et al. 2015, CC BY 4.0 (recompressed)",
+      "labelled_spaces": 195,
+      "labelled_free": 30
+    },
+    {
+      "name": "ufpr04-quiet",
+      "file": "ufpr04-quiet.jpg",
+      "label": "UFPR04 (fourth-floor view), quiet",
+      "source": "UFPR04_2013-01-22_08_05_03.jpg",
+      "credit": "PKLot dataset, Almeida et al. 2015, CC BY 4.0",
+      "labelled_spaces": 35,
+      "labelled_free": 30
+    },
+    {
+      "name": "ufpr04-busy",
+      "file": "ufpr04-busy.jpg",
+      "label": "UFPR04 (fourth-floor view), busy",
+      "source": "UFPR04_2013-01-22_12_35_08.jpg",
+      "credit": "PKLot dataset, Almeida et al. 2015, CC BY 4.0",
+      "labelled_spaces": 35,
+      "labelled_free": 5
+    },
+    {
+      "name": "ufpr05-quiet",
+      "file": "ufpr05-quiet.jpg",
+      "label": "UFPR05 (fifth-floor view), quiet",
+      "source": "UFPR05_2013-04-14_10_55_05.jpg",
+      "credit": "PKLot dataset, Almeida et al. 2015, CC BY 4.0",
+      "labelled_spaces": 46,
+      "labelled_free": 30
+    },
+    {
+      "name": "ufpr05-half",
+      "file": "ufpr05-half.jpg",
+      "label": "UFPR05 (fifth-floor view), half full",
+      "source": "UFPR05_2013-04-14_11_15_05.jpg",
+      "credit": "PKLot dataset, Almeida et al. 2015, CC BY 4.0",
+      "labelled_spaces": 46,
+      "labelled_free": 26
+    }
+  ]
+}
