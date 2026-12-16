@@ -37,6 +37,7 @@ sys.path.insert(0, PI_DIR)
 
 import parking_db  # noqa: E402  (path set up above)
 from fleet import routes as fleet_routes  # noqa: E402
+import camera  # noqa: E402  (optional camera occupancy model, see vision/)
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), 'static')
 FLOORS = {1: 10, 2: 15, 3: 20}  #same layout parking_db.py uses on the Pi
@@ -204,6 +205,7 @@ def recent_events(limit: int = Query(10, ge=1, le=100)):
 
 
 fleet_routes.install(app)
+app.include_router(camera.router)
 
 
 @app.get("/", include_in_schema=False)

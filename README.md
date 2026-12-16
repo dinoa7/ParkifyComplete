@@ -169,6 +169,25 @@ docker compose -f docker-compose.fleet.yml up --build     # then open http://loc
 All 100 sensors are simulated. A bridge (`api/fleet/serial_bridge.py`) lets the real Arduino
 join as two of them.
 
+## Camera occupancy with YOLO (added later)
+
+The gate sensors count cars going in and out. They cannot say which spaces are free, and one
+missed car makes the count drift. As a second, independent measurement, `vision/` has a small
+YOLO model that looks at a photo of a car park and marks each space empty or occupied.
+
+<p align="center"><img src="docs/images/camera-demo.jpg" alt="Camera demo page: detected empty and occupied spaces" width="80%"></p>
+
+It is trained and tested on the public PKLot dataset, split by day. On days the model never
+saw, from the same three camera views, it finds 99.2% of the labelled spaces and gets the
+status right for 98.6% of those. It does not transfer to a new camera view: a model trained
+without one of the three views found only 2.9% of that view's spaces, so it needs training
+photos from each camera it is used with. Run the Docker demo and open
+<http://localhost:8000/camera>, or read [`vision/README.md`](vision/README.md) for the data,
+the numbers and the limits.
+
+This is a software experiment on dataset photos. No camera was ever fitted to the Parkify
+prototype, and the model does not feed the garage counts.
+
 ## Running it
 
 ### On the real hardware (original flow, unchanged)
@@ -204,8 +223,21 @@ PARKIFY_INGEST=firmware uvicorn app:app --app-dir api --port 8000
 | `GET /api/parking-status` | Occupancy for every floor (same JSON as the Flask server) |
 | `GET /api/floors/{n}` | One floor |
 | `GET /api/recent-events?limit=10` | Latest entries and exits |
+| `GET /camera`, `POST /api/camera/analyze` | Camera demo page and free-space count for a photo ([details](vision/README.md)) |
 | `GET /health` | Service and database state |
 | `GET /docs` | Interactive OpenAPI docs |
+
+### Known-good versions
+
+`requirements-lock.txt` lists the exact library versions the test suite last passed with. CI
+and the Docker image install with it. For the same set on your machine:
+
+```bash
+pip install -r requirements-dev.txt -c requirements-lock.txt
+```
+
+The Dockerfile pins Python 3.12 and gcc 14, and the AVR build script pins ArduinoCore-avr
+1.8.6. Tagged releases mark commits where every check passed.
 
 ## Repository layout
 
@@ -218,6 +250,7 @@ api/                          FastAPI service and live dashboard
 api/fleet/                    MQTT pipeline: ingest, simulator, load test, serial bridge
 Website/                      Public web page, plus demo.py (GPIO proof of concept)
 IPhoneApp/                    SwiftUI app (Xcode project)
+vision/                       YOLO camera occupancy: training, evaluation, exported model (AGPL-3.0)
 tests/                        Python tests
 security/                     Attack demo script
 docs/SECURITY.md              Threat model and attack-and-fix write-up
@@ -237,13 +270,19 @@ Flask routes and file paths, removed a committed API key, and refreshed the webs
 
 **Added later (December 2026), with AI assistance.** The host-side firmware tests and simulator,
 demo mode, the FastAPI service and dashboard, Docker, the Python test suite, CI, this README,
-and the security work (threat model, signed firmware, range checks). The original firmware
+the security work (threat model, signed firmware, range checks), and the MQTT fleet pipeline
+with its simulated sensors. The original firmware
 sketch was not changed in this stage. These additions have been run in the
 simulator and in CI, not on the physical prototype.
+
+The camera occupancy model in `vision/` is also from this stage. It was trained and tested on
+the public PKLot dataset only and has never been run against a camera on the prototype.
 
 The full senior design poster is at [`ParkifyDemo/PosterFinal.png`](ParkifyDemo/PosterFinal.png)
 and the UML diagram at [`ParkifyDemo/UML.png`](ParkifyDemo/UML.png).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The one exception is `vision/`: its training code and model
+weights are AGPL-3.0 because they use Ultralytics YOLO, and its sample photos are from PKLot
+(CC BY 4.0). See [`vision/LICENSE-NOTICE.md`](vision/LICENSE-NOTICE.md).

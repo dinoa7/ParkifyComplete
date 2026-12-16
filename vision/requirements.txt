@@ -1,0 +1,4 @@
+# Inference only: what the API needs to run the exported model.
+numpy>=1.26
+pillow>=10
+onnxruntime>=1.17

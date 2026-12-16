@@ -1,6 +1,7 @@
 # Everything needed to run the test suite on a laptop or in CI
 -r "Raspberry Pi/requirements.txt"
 -r api/requirements.txt
+-r vision/requirements.txt
 pytest>=8
 httpx>=0.27
 websockets>=12

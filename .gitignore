@@ -23,3 +23,7 @@ xcuserdata/
 # Sensor signing key (see docs/SECURITY.md)
 ArduinoCode/carCounterSigned/secrets.h
 .env
+
+# YOLO training output (the exported model in vision/weights/ is committed)
+runs/
+*.pt
