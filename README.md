@@ -117,11 +117,36 @@ tests pin down known limitations of the current thresholds instead of hiding the
 - A car that clears the sensor between 200 ms and 500 ms reads as `Human`.
 - A car that parks under a sensor is reported again after every cooldown.
 
-The Python side has 33 tests (`python -m pytest`) covering the database, the serial protocol,
+A second suite of 17 tests covers the signed firmware and its HMAC code. The Python side has 71 tests (`python -m pytest`) covering the database, the serial protocol,
 reconnect behaviour, both web servers, and an end-to-end run where the simulated firmware's
 output drives the real Pi reader. GitHub Actions runs everything, compiles the sketch for an
 classic Arduino Uno with `avr-gcc` as a build check (the UNO R4 WiFi build is done in the
 Arduino IDE), and builds the Docker image on every push.
+
+## Security
+
+[`docs/SECURITY.md`](docs/SECURITY.md) is a threat model and an attack-and-fix write-up for the
+project. In the original design the Pi believed any line of text on the serial link, so a
+handful of injected lines could fill or empty a garage on the dashboard. The fixes:
+
+- **Signed sensor messages.** An opt-in firmware (`ArduinoCode/carCounterSigned/`) signs every
+  event with HMAC-SHA256 over a session nonce and a sequence number. The Pi rejects forged,
+  altered and replayed messages. SHA-256 and HMAC are implemented from scratch for the
+  microcontroller (about 150 lines, 10.4 KB of flash on an Uno) and checked against RFC 4231.
+- **Range checks.** The count can no longer go below zero or above capacity.
+- **An attack demo** you can run without hardware:
+
+```
+$ python3 security/attack_demo.py
+Attack                                        Unsigned   Signed   Rejected because
+Spoof 7 entries (fill the lot)                   10 cars   3 cars   7 bad format
+Spoof 7 exits (hide real cars)                    0 cars   3 cars   7 bad format
+Replay one captured entry 7 times                10 cars   3 cars   7 replayed
+Flip a real exit into an entry                    4 cars   3 cars   1 bad tag
+```
+
+Signed mode has been tested in the simulator and compiled for an Uno, not yet run on the
+physical prototype. The original unsigned firmware keeps working as before.
 
 ## Running it
 
@@ -165,12 +190,15 @@ PARKIFY_INGEST=firmware uvicorn app:app --app-dir api --port 8000
 
 ```
 ArduinoCode/carCounter.ino    Firmware (the sketch that runs on the board)
+ArduinoCode/carCounterSigned/ Same firmware with HMAC-signed messages (opt-in)
 ArduinoCode/host/             PC build of the firmware: Arduino mock, unit tests, simulator
 Raspberry Pi/                 Serial reader, SQLite layer, Flask server, fake serial ports
 api/                          FastAPI service and live dashboard
 Website/                      Public web page, plus demo.py (GPIO proof of concept)
 IPhoneApp/                    SwiftUI app (Xcode project)
 tests/                        Python tests
+security/                     Attack demo script
+docs/SECURITY.md              Threat model and attack-and-fix write-up
 ParkifyDemo/                  Poster, slides, hardware photos, UML
 ```
 
@@ -186,8 +214,9 @@ machine described above, rewrote the Pi serial parsing with automatic reconnect,
 Flask routes and file paths, removed a committed API key, and refreshed the website UI.
 
 **Added later (December 2026), with AI assistance.** The host-side firmware tests and simulator,
-demo mode, the FastAPI service and dashboard, Docker, the Python test suite, CI, and this
-README. The firmware sketch was not changed in this stage. These additions have been run in the
+demo mode, the FastAPI service and dashboard, Docker, the Python test suite, CI, this README,
+and the security work (threat model, signed firmware, range checks). The original firmware
+sketch was not changed in this stage. These additions have been run in the
 simulator and in CI, not on the physical prototype.
 
 The full senior design poster is at [`ParkifyDemo/PosterFinal.png`](ParkifyDemo/PosterFinal.png)

@@ -38,11 +38,23 @@ struct SerialPort {
     std::vector<std::string> lines;
     std::function<void(const std::string&)> on_line;  // optional live sink
     unsigned long baud = 0;
+    std::string partial;  // text from print() waiting for its println()
+    std::string input;    // bytes "sent by the Pi", read with available()/read()
     void begin(unsigned long b) { baud = b; }
+    void print(const char* s) { partial += s; }
     void println(const char* s) {
-        lines.emplace_back(s);
+        lines.emplace_back(partial + s);
+        partial.clear();
         if (on_line) on_line(lines.back());
     }
+    int available() { return (int)input.size(); }
+    int read() {
+        if (input.empty()) return -1;
+        char c = input.front();
+        input.erase(0, 1);
+        return (unsigned char)c;
+    }
+    void feed(const std::string& text) { input += text; }  // test helper
 };
 
 inline void reset() {
