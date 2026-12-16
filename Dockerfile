@@ -7,7 +7,7 @@
 FROM gcc:14 AS firmware
 WORKDIR /src
 COPY ArduinoCode/ ArduinoCode/
-RUN make -C ArduinoCode/host test firmware_sim
+RUN make -C ArduinoCode/host test firmware_sim firmware_sim_signed
 
 # Stage 2: slim Python runtime with the Pi code, the API and the simulator binary.
 FROM python:3.12-slim
@@ -21,6 +21,7 @@ RUN pip install --no-cache-dir -r api/requirements.txt
 COPY ["Raspberry Pi/", "Raspberry Pi/"]
 COPY api/ api/
 COPY --from=firmware /src/ArduinoCode/host/firmware_sim ArduinoCode/host/firmware_sim
+COPY --from=firmware /src/ArduinoCode/host/firmware_sim_signed ArduinoCode/host/firmware_sim_signed
 RUN useradd --create-home parkify && mkdir /data && chown parkify /data
 USER parkify
 EXPOSE 8000

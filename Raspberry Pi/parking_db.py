@@ -58,17 +58,29 @@ def init_db(floors, spaces_per_floor):
 
 
 def update_car_count(floor, change):
-    """Update the car count for a specific floor and the total count."""
+    """Update the car count for a specific floor and the total count.
+
+    The count is kept between 0 and the floor's capacity. A change that would
+    leave that range is ignored and returns False, so a missed detection or a
+    forged message cannot push the lot to -3 cars or 140% full.
+    """
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
+    applied = False
 
     try:
         c.execute(
             "UPDATE floor_data "
             "SET occupied_spaces = occupied_spaces + ? "
-            "WHERE floor_number = ?",
-            (change, floor)
+            "WHERE floor_number = ? "
+            "AND occupied_spaces + ? BETWEEN 0 AND total_spaces",
+            (change, floor, change)
         )
+
+        if c.rowcount == 0:
+            print(f"Ignored {'entry' if change > 0 else 'exit'} on floor {floor}: "
+                  f"floor is {'full' if change > 0 else 'empty'} or does not exist")
+            return False
 
         c.execute(
             "UPDATE parking_lot "
@@ -86,17 +98,24 @@ def update_car_count(floor, change):
         )
 
         conn.commit()
+        applied = True
         print(f"Car count updated for floor {floor}: {'+1' if change > 0 else '-1'}")
     except sqlite3.Error as e:
         print(f"Database error during update_car_count: {e}")
     finally:
         conn.close()
+    return applied
 
 
 def move_car(from_floor, to_floor):
-    """Move a car from one floor to another."""
+    """Move a car from one floor to another.
+
+    Does nothing (and returns False) unless the source floor has a car and the
+    destination floor has a free space, so the two floors always change together.
+    """
     conn = sqlite3.connect(DB_NAME)
     c = conn.cursor()
+    moved = False
 
     try:
         c.execute(
@@ -105,13 +124,20 @@ def move_car(from_floor, to_floor):
             "WHERE floor_number = ? AND occupied_spaces > 0",
             (from_floor,)
         )
+        took = c.rowcount == 1
 
-        c.execute(
-            "UPDATE floor_data "
-            "SET occupied_spaces = occupied_spaces + 1 "
-            "WHERE floor_number = ?",
-            (to_floor,)
-        )
+        if took:
+            c.execute(
+                "UPDATE floor_data "
+                "SET occupied_spaces = occupied_spaces + 1 "
+                "WHERE floor_number = ? AND occupied_spaces < total_spaces",
+                (to_floor,)
+            )
+
+        if not took or c.rowcount == 0:
+            conn.rollback()  #undo the first half if the second could not happen
+            print(f"Cannot move car from floor {from_floor} to floor {to_floor}")
+            return False
 
         c.execute(
             "INSERT INTO parking_events (event_type, floor_number, timestamp) "
@@ -120,11 +146,13 @@ def move_car(from_floor, to_floor):
         )
 
         conn.commit()
+        moved = True
         print(f"Car moved from floor {from_floor} to floor {to_floor}")
     except sqlite3.Error as e:
         print(f"Database error during move_car: {e}")
     finally:
         conn.close()
+    return moved
 
 
 def get_parking_status():
@@ -199,17 +227,21 @@ def open_arduino_serial():
     return ser
 
 
-def process_arduino_input(open_serial=open_arduino_serial):
+def process_arduino_input(open_serial=open_arduino_serial, link=None):
     """Read serial messages from the Arduino and update the database.
 
     open_serial returns an object with in_waiting and readline(), like
     serial.Serial. It defaults to the real port; demo mode passes a fake one.
+    link is an optional secure_link.SecureLink. When given, only messages with a
+    valid signature and a fresh sequence number are applied (signed firmware).
     Outer loop reconnects automatically if the serial connection drops.
     """
     while True:  #outer loop — reconnects on serial failure
         try:
             ser = open_serial()
             print("Connected to Arduino.")
+            if link is not None:
+                link.start(ser)  #new nonce for every connection
         except serial.SerialException as e:
             print(f"Error connecting to Arduino: {e}. Retrying in 5s...")
             time.sleep(5)
@@ -223,7 +255,10 @@ def process_arduino_input(open_serial=open_arduino_serial):
                     #Arduino resets) from stopping the loop
                     line = ser.readline().decode('utf-8', errors='replace').strip()
                     print(f"Received: {line}")
-                    handle_message(line)
+                    if link is not None:
+                        line = link.verify(line, ser)  #None if forged or replayed
+                    if line is not None:
+                        handle_message(line)
                 else:
                     time.sleep(0.01)  #avoid spinning a CPU core while the line is idle
 
@@ -260,9 +295,10 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description="Parkify Raspberry Pi serial reader")
     parser.add_argument(
-        "--demo", nargs="?", const="python", choices=["python", "firmware"],
+        "--demo", nargs="?", const="python", choices=["python", "firmware", "firmware-signed"],
         help="run without hardware: 'python' simulates traffic in Python, "
-             "'firmware' runs the real Arduino sketch in the host simulator")
+             "'firmware' runs the real Arduino sketch in the host simulator, "
+             "'firmware-signed' does the same with the signed sketch and a public demo key")
     parser.add_argument("--speed", type=float, default=1.0,
                         help="demo speed multiplier (default 1.0)")
     args = parser.parse_args()
@@ -274,7 +310,17 @@ if __name__ == "__main__":
     if args.demo:
         from fake_serial import open_demo_serial
         print(f"Demo mode ({args.demo}): no Arduino needed.")
-        process_arduino_input(lambda: open_demo_serial(args.demo, args.speed, spaces_per_floor[1]))
+        link = None
+        if args.demo == "firmware-signed":
+            import secure_link
+            link = secure_link.SecureLink(secure_link.DEMO_KEY)
+        process_arduino_input(lambda: open_demo_serial(args.demo, args.speed, spaces_per_floor[1]), link)
     else:
+        #PARKIFY_HMAC_KEY switches on signature checking for the signed firmware
+        link = None
+        if os.environ.get('PARKIFY_HMAC_KEY'):
+            import secure_link
+            link = secure_link.from_env()
+            print("Signed mode: only authenticated sensor messages are accepted.")
         print("Waiting for Arduino inputs...")
-        process_arduino_input()
+        process_arduino_input(link=link)

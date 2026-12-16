@@ -9,7 +9,14 @@ void handleSensor(int sensorID, int trigPin, int echoPin);
 void setup();
 void loop();
 
-#include "../carCounter.ino"
+// Which sketch to build. The Makefile overrides this for the signed firmware.
+#ifndef PARKIFY_SKETCH
+#define PARKIFY_SKETCH "../carCounter.ino"
+#endif
+void pollSession();
+void sendEvent(const char* msg);
+
+#include PARKIFY_SKETCH
 
 // The sketch keeps its state in a global array; tests reset it between cases.
 inline void reset_firmware() {
@@ -17,6 +24,11 @@ inline void reset_firmware() {
     Serial.lines.clear();
     Serial.on_line = nullptr;
     for (auto& s : sensors) s = SensorContext{IDLE, 0, 0.0f};
+    Serial.partial.clear();
+    Serial.input.clear();
+#ifdef PARKIFY_SIGNED_FIRMWARE
+    resetSession();
+#endif
 }
 
 // Run loop() until the virtual clock reaches `ms`.

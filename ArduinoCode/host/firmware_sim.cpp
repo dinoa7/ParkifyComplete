@@ -13,6 +13,7 @@
 
 #include <chrono>
 #include <iostream>
+#include <mutex>
 #include <random>
 #include <thread>
 
@@ -21,6 +22,7 @@ int main(int argc, char** argv) {
     bool realtime = false, forever = false, seconds_given = false;
     unsigned seed = std::random_device{}();
     int capacity = 10;
+    std::string nonce;  // signed firmware only: start a session with this nonce
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         auto next = [&]() { return i + 1 < argc ? std::string(argv[++i]) : std::string(); };
@@ -30,6 +32,7 @@ int main(int argc, char** argv) {
         else if (a == "--capacity") capacity = std::stoi(next());
         else if (a == "--realtime") realtime = true;
         else if (a == "--forever") forever = true;
+        else if (a == "--nonce") nonce = next();
         else { std::cerr << "unknown option " << a << "\n"; return 2; }
     }
     if (realtime && !seconds_given) forever = true;  // --realtime streams until killed
@@ -38,6 +41,21 @@ int main(int argc, char** argv) {
     reset_firmware();
     setup();
     Serial.on_line = [](const std::string& l) { std::cout << l << std::endl; };
+    if (!nonce.empty()) Serial.feed("N," + nonce + "\n");
+
+    // In realtime mode, lines typed or piped into stdin reach the firmware's serial
+    // input, the way bytes from the Raspberry Pi would (used for the session nonce).
+    std::mutex stdin_lock;
+    std::string stdin_pending;
+    if (realtime) {
+        std::thread([&]() {
+            std::string line;
+            while (std::getline(std::cin, line)) {
+                std::lock_guard<std::mutex> g(stdin_lock);
+                stdin_pending += line + "\n";
+            }
+        }).detach();
+    }
 
     std::mt19937 rng(seed);
     std::uniform_real_distribution<float> u(0, 1);
@@ -80,6 +98,10 @@ int main(int argc, char** argv) {
         for (int s = 1; s <= 2; ++s) {
             bool idle = lane[s].empty() || now >= lane[s].back().until;
             if (idle && now >= next_arrival[s]) schedule(s, now);
+        }
+        if (realtime) {
+            std::lock_guard<std::mutex> g(stdin_lock);
+            if (!stdin_pending.empty()) { Serial.feed(stdin_pending); stdin_pending.clear(); }
         }
         loop();
         if (realtime) {
