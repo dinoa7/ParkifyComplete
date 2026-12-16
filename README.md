@@ -148,6 +148,27 @@ Flip a real exit into an entry                    4 cars   3 cars   1 bad tag
 Signed mode has been tested in the simulator and compiled for an Uno, not yet run on the
 physical prototype. The original unsigned firmware keeps working as before.
 
+## Scaling up: 100 sensors over MQTT
+
+The prototype is one sensor pair on one USB cable. [`docs/FLEET.md`](docs/FLEET.md) covers the
+campus-sized version: 100 simulated sensors, each its own MQTT client, publishing to a Mosquitto
+broker, one ingest service, and a live map pushed to the browser over a WebSocket.
+
+```bash
+docker compose -f docker-compose.fleet.yml up --build     # then open http://localhost:8000/fleet
+```
+
+<p align="center"><img src="docs/images/fleet-map.png" alt="Live fleet map of three garages" width="85%"></p>
+
+- QoS 1 delivery with an idempotent ingest, so a retransmitted event never counts twice.
+- Sensor health from MQTT Last Will messages, and a count of events that never arrived.
+- Load tested at 3,000 events per second with none lost and p99 latency under 5 ms, on a
+  4 vCPU cloud VM over loopback. That rate was the load generator's limit, not the pipeline's.
+- Tests kill the broker mid-run, cut sensor connections and publish hostile messages.
+
+All 100 sensors are simulated. A bridge (`api/fleet/serial_bridge.py`) lets the real Arduino
+join as two of them.
+
 ## Running it
 
 ### On the real hardware (original flow, unchanged)
@@ -194,6 +215,7 @@ ArduinoCode/carCounterSigned/ Same firmware with HMAC-signed messages (opt-in)
 ArduinoCode/host/             PC build of the firmware: Arduino mock, unit tests, simulator
 Raspberry Pi/                 Serial reader, SQLite layer, Flask server, fake serial ports
 api/                          FastAPI service and live dashboard
+api/fleet/                    MQTT pipeline: ingest, simulator, load test, serial bridge
 Website/                      Public web page, plus demo.py (GPIO proof of concept)
 IPhoneApp/                    SwiftUI app (Xcode project)
 tests/                        Python tests

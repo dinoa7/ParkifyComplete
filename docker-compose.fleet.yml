@@ -1,0 +1,31 @@
+# Fleet demo: 100 simulated sensors -> MQTT broker -> ingest -> live map.
+#
+#   docker compose -f docker-compose.fleet.yml up --build
+#   open http://localhost:8000/fleet
+#
+# The single-garage demo (docker compose up) is separate and unchanged.
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    volumes:
+      - ./deploy/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  parkify:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      PARKIFY_INGEST: firmware          # the single-garage dashboard at / keeps working
+      PARKIFY_MQTT_HOST: mosquitto      # turns fleet mode on
+      PARKIFY_FLEET_DB: /data/fleet.db
+    depends_on:
+      - mosquitto
+
+  sensors:
+    build: .
+    working_dir: /app/api
+    command: ["python", "-m", "fleet.simulate", "--host", "mosquitto", "--rate", "15"]
+    healthcheck:
+      disable: true
+    depends_on:
+      - mosquitto
