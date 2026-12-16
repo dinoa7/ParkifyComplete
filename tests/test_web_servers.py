@@ -34,7 +34,27 @@ def api(db, monkeypatch):
 
 
 def test_api_health(api):
-    assert api.get('/health').json() == {'status': 'ok', 'ingest': 'none', 'database_ready': True}
+    assert api.get('/health').json() == {'status': 'ok', 'ingest': 'none', 'database_ready': True,
+                                         'signed_messages': False}
+
+
+def test_api_sets_security_headers(api):
+    h = api.get('/api/parking-status').headers
+    assert h['x-content-type-options'] == 'nosniff'
+    assert h['x-frame-options'] == 'DENY'
+
+
+def test_api_serial_mode_refuses_placeholder_key(monkeypatch, tmp_path):
+    import parking_db
+    import secure_link
+    monkeypatch.setattr(parking_db, 'DB_NAME', str(tmp_path / 'k.db'))
+    monkeypatch.setenv('PARKIFY_INGEST', 'serial')
+    monkeypatch.setenv('PARKIFY_HMAC_KEY', '00' * 32)
+    sys.path.insert(0, os.path.join(ROOT, 'api'))
+    import app as api_module
+    with pytest.raises(secure_link.SensorKeyError):
+        with TestClient(api_module.app):
+            pass
 
 
 def test_api_status_matches_flask_shape(api, db, flask_client):

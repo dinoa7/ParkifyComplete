@@ -6,3 +6,6 @@ docs
 **/*.db
 ArduinoCode/host/test_car_counter
 ArduinoCode/host/firmware_sim
+ArduinoCode/host/test_signed
+ArduinoCode/host/firmware_sim_signed
+ArduinoCode/carCounterSigned/secrets.h

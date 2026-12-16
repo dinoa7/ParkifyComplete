@@ -19,3 +19,7 @@ xcuserdata/
 
 # Test and build output
 .pytest_cache/
+
+# Sensor signing key (see docs/SECURITY.md)
+ArduinoCode/carCounterSigned/secrets.h
+.env

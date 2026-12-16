@@ -48,9 +48,11 @@
 </main>
 <footer>Polling <code>/api/parking-status</code> every 2 s. API docs at <a href="/docs">/docs</a>.</footer>
 <script>
+// Everything from the API is escaped before it goes into the page.
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const color = p => p < 50 ? '#16a34a' : p < 70 ? '#d97706' : '#dc2626';
 const label = { entry: 'Car entered', exit: 'Car exited' };
-const modeText = { firmware: 'demo: firmware simulator', python: 'demo: simulated traffic', serial: 'live: Arduino', none: 'read only' };
+const modeText = { 'firmware-signed': 'demo: signed firmware simulator', firmware: 'demo: firmware simulator', python: 'demo: simulated traffic', serial: 'live: Arduino', none: 'read only' };
 
 async function refresh() {
   try {
@@ -58,16 +60,16 @@ async function refresh() {
       fetch('/api/parking-status').then(r => { if (!r.ok) throw r; return r.json(); }),
       fetch('/api/recent-events?limit=12').then(r => r.json()),
     ]);
-    document.getElementById('total').innerHTML = `${s.total_cars} <span>cars parked</span>`;
+    document.getElementById('total').innerHTML = `${esc(s.total_cars)} <span>cars parked</span>`;
     document.getElementById('floors').innerHTML = Object.entries(s.floor_counts).map(([n, f]) => `
       <div class="floor">
-        <div class="floor-top"><span>Floor ${n}</span><span>${f.occupied} / ${f.total}</span></div>
-        <div class="bar"><div class="fill" style="width:${f.percentage}%;background:${color(f.percentage)}"></div></div>
+        <div class="floor-top"><span>Floor ${esc(n)}</span><span>${esc(f.occupied)} / ${esc(f.total)}</span></div>
+        <div class="bar"><div class="fill" style="width:${Math.max(0, Math.min(100, Number(f.percentage) || 0))}%;background:${color(f.percentage)}"></div></div>
       </div>`).join('');
     document.getElementById('events').innerHTML = ev.length ? ev.map(e => {
-      const kind = e.event_type.startsWith('move') ? 'move' : e.event_type;
+      const kind = e.event_type.startsWith('move') ? 'move' : (e.event_type === 'entry' || e.event_type === 'exit' ? e.event_type : 'other');
       const text = label[kind] || e.event_type.replace(/_/g, ' ');
-      return `<li><span class="${kind}">${text} (floor ${e.floor_number})</span><span class="t">${e.timestamp.slice(11, 19)}</span></li>`;
+      return `<li><span class="${kind}">${esc(text)} (floor ${esc(e.floor_number)})</span><span class="t">${esc(e.timestamp.slice(11, 19))}</span></li>`;
     }).join('') : '<li>No events yet</li>';
   } catch (err) {
     document.getElementById('events').innerHTML = '<li>API not ready yet</li>';
@@ -76,7 +78,7 @@ async function refresh() {
 
 fetch('/health').then(r => r.json()).then(h => {
   const el = document.getElementById('mode');
-  el.textContent = modeText[h.ingest] || h.ingest;
+  el.textContent = (modeText[h.ingest] || h.ingest) + (h.signed_messages ? ' (signed)' : '');
   el.classList.toggle('ok', h.ingest === 'serial');
 });
 refresh();
