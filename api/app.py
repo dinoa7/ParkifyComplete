@@ -15,6 +15,11 @@ PARKIFY_INGEST picks what feeds the database while the API runs:
   serial    a real Arduino on PARKIFY_SERIAL_PORT (default /dev/ttyACM0);
             set PARKIFY_HMAC_KEY to require signed messages (carCounterSigned firmware)
   none      read only; another process (for example parking_db.py) writes the DB
+
+Fleet mode (many sensors over MQTT, see api/fleet/) is separate and off by default:
+  PARKIFY_MQTT_HOST   broker to subscribe to; setting it turns fleet mode on
+  PARKIFY_MQTT_PORT   default 1883
+  PARKIFY_FLEET_DB    SQLite file for fleet events; omit to keep fleet state in memory
 """
 import os
 import sqlite3
@@ -31,6 +36,7 @@ PI_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'Raspberr
 sys.path.insert(0, PI_DIR)
 
 import parking_db  # noqa: E402  (path set up above)
+from fleet import routes as fleet_routes  # noqa: E402
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), 'static')
 FLOORS = {1: 10, 2: 15, 3: 20}  #same layout parking_db.py uses on the Pi
@@ -94,6 +100,34 @@ def start_ingest(app: FastAPI, mode: str, speed: float) -> None:
                      daemon=True, name=f"ingest-{mode}").start()
 
 
+def start_fleet(app: FastAPI):
+    """Start the MQTT ingest if PARKIFY_MQTT_HOST is set. Returns it, or None."""
+    app.state.fleet = None
+    host = os.environ.get('PARKIFY_MQTT_HOST')
+    if not host:
+        return None
+    from fleet.ingest import FleetIngest
+    from fleet.state import FleetState
+    from fleet.store import FleetStore
+
+    state = FleetState()
+    store = None
+    db_path = os.environ.get('PARKIFY_FLEET_DB')
+    if db_path:
+        store = FleetStore(db_path)
+        floors, sensors = store.load()
+        if floors:
+            state.restore(floors, sensors)  #carry on from the saved counts
+        else:
+            state.seed()
+    else:
+        state.seed()
+    ingest = FleetIngest(state, host, int(os.environ.get('PARKIFY_MQTT_PORT', '1883')), store)
+    ingest.start()
+    app.state.fleet = state
+    return ingest
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     mode = ingest_mode()
@@ -102,7 +136,10 @@ async def lifespan(app: FastAPI):
     app.state.link = None
     if mode != 'none':
         start_ingest(app, mode, float(os.environ.get('PARKIFY_SPEED', '1')))
+    fleet_ingest = start_fleet(app)
     yield
+    if fleet_ingest is not None:
+        fleet_ingest.stop()
     if app.state.port is not None:
         app.state.port.close()  #stops the simulator; the reader thread then idles
 
@@ -164,6 +201,9 @@ def recent_events(limit: int = Query(10, ge=1, le=100)):
     if not _db_ready():
         raise HTTPException(503, "Database not initialised.")
     return [dict(e, timestamp=str(e['timestamp'])) for e in parking_db.get_recent_events(limit)]
+
+
+fleet_routes.install(app)
 
 
 @app.get("/", include_in_schema=False)
