@@ -10,9 +10,16 @@ Interactive docs: http://localhost:8000/docs
 
 PARKIFY_INGEST picks what feeds the database while the API runs:
   firmware  real carCounter.ino in the host simulator (default in Docker)
+  firmware-signed  the signed sketch in the simulator, verified with the public demo key
   python    Python traffic simulator
-  serial    a real Arduino on PARKIFY_SERIAL_PORT (default /dev/ttyACM0)
+  serial    a real Arduino on PARKIFY_SERIAL_PORT (default /dev/ttyACM0);
+            set PARKIFY_HMAC_KEY to require signed messages (carCounterSigned firmware)
   none      read only; another process (for example parking_db.py) writes the DB
+
+Fleet mode (many sensors over MQTT, see api/fleet/) is separate and off by default:
+  PARKIFY_MQTT_HOST   broker to subscribe to; setting it turns fleet mode on
+  PARKIFY_MQTT_PORT   default 1883
+  PARKIFY_FLEET_DB    SQLite file for fleet events; omit to keep fleet state in memory
 """
 import os
 import sqlite3
@@ -29,11 +36,12 @@ PI_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'Raspberr
 sys.path.insert(0, PI_DIR)
 
 import parking_db  # noqa: E402  (path set up above)
+from fleet import routes as fleet_routes  # noqa: E402
 import camera  # noqa: E402  (optional camera occupancy model, see vision/)
 
 STATIC_DIR = os.path.join(os.path.dirname(__file__), 'static')
 FLOORS = {1: 10, 2: 15, 3: 20}  #same layout parking_db.py uses on the Pi
-INGEST_MODES = ('none', 'python', 'firmware', 'serial')
+INGEST_MODES = ('none', 'python', 'firmware', 'firmware-signed', 'serial')
 
 
 class FloorStatus(BaseModel):
@@ -58,6 +66,7 @@ class Health(BaseModel):
     status: str
     ingest: str
     database_ready: bool
+    signed_messages: bool = False
 
 
 def ingest_mode() -> str:
@@ -70,18 +79,54 @@ def ingest_mode() -> str:
 def start_ingest(app: FastAPI, mode: str, speed: float) -> None:
     """Initialise the DB and start the serial reader on a daemon thread."""
     parking_db.init_db(floors=len(FLOORS), spaces_per_floor=FLOORS)
+    link = None
     if mode == 'serial':
         connect = parking_db.open_arduino_serial
+        if os.environ.get('PARKIFY_HMAC_KEY'):
+            import secure_link
+            link = secure_link.from_env()  #raises on a placeholder or short key
     else:
         from fake_serial import open_demo_serial
         connect = lambda: open_demo_serial(mode, speed, FLOORS[1])  # noqa: E731
+        if mode == 'firmware-signed':
+            import secure_link
+            link = secure_link.SecureLink(secure_link.DEMO_KEY)
+    app.state.link = link
 
     def opener():
         app.state.port = connect()  #kept so shutdown can close it
         return app.state.port
 
-    threading.Thread(target=parking_db.process_arduino_input, args=(opener,),
+    threading.Thread(target=parking_db.process_arduino_input, args=(opener, link),
                      daemon=True, name=f"ingest-{mode}").start()
+
+
+def start_fleet(app: FastAPI):
+    """Start the MQTT ingest if PARKIFY_MQTT_HOST is set. Returns it, or None."""
+    app.state.fleet = None
+    host = os.environ.get('PARKIFY_MQTT_HOST')
+    if not host:
+        return None
+    from fleet.ingest import FleetIngest
+    from fleet.state import FleetState
+    from fleet.store import FleetStore
+
+    state = FleetState()
+    store = None
+    db_path = os.environ.get('PARKIFY_FLEET_DB')
+    if db_path:
+        store = FleetStore(db_path)
+        floors, sensors = store.load()
+        if floors:
+            state.restore(floors, sensors)  #carry on from the saved counts
+        else:
+            state.seed()
+    else:
+        state.seed()
+    ingest = FleetIngest(state, host, int(os.environ.get('PARKIFY_MQTT_PORT', '1883')), store)
+    ingest.start()
+    app.state.fleet = state
+    return ingest
 
 
 @asynccontextmanager
@@ -89,9 +134,13 @@ async def lifespan(app: FastAPI):
     mode = ingest_mode()
     app.state.ingest = mode
     app.state.port = None
+    app.state.link = None
     if mode != 'none':
         start_ingest(app, mode, float(os.environ.get('PARKIFY_SPEED', '1')))
+    fleet_ingest = start_fleet(app)
     yield
+    if fleet_ingest is not None:
+        fleet_ingest.stop()
     if app.state.port is not None:
         app.state.port.close()  #stops the simulator; the reader thread then idles
 
@@ -102,6 +151,16 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    """Headers that stop the pages being framed or content-sniffed by a browser."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
 
 
 def _db_ready() -> bool:
@@ -115,7 +174,8 @@ def _db_ready() -> bool:
 
 @app.get("/health", response_model=Health)
 def health():
-    return Health(status="ok", ingest=app.state.ingest, database_ready=_db_ready())
+    return Health(status="ok", ingest=app.state.ingest, database_ready=_db_ready(),
+                  signed_messages=app.state.link is not None)
 
 
 @app.get("/api/parking-status", response_model=ParkingStatus)
@@ -144,6 +204,7 @@ def recent_events(limit: int = Query(10, ge=1, le=100)):
     return [dict(e, timestamp=str(e['timestamp'])) for e in parking_db.get_recent_events(limit)]
 
 
+fleet_routes.install(app)
 app.include_router(camera.router)
 
 

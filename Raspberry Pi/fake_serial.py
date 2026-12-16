@@ -42,6 +42,10 @@ class _QueuedSerial:
     def _emit(self, text):
         self._lines.put(text.encode('utf-8') + b'\r\n')
 
+    def write(self, data):
+        """Bytes from the Pi to the Arduino. Ignored unless a subclass uses them."""
+        return len(data)
+
     def close(self):
         self._stop.set()
 
@@ -89,11 +93,20 @@ class FirmwareSim(_QueuedSerial):
         super().__init__()
         if not (os.path.isfile(binary) and os.access(binary, os.X_OK)):
             raise FileNotFoundError(
-                f"{binary} not found. Build it with: make -C ArduinoCode/host firmware_sim")
+                f"{binary} not found. Build it with: make -C ArduinoCode/host {os.path.basename(binary)}")
         self._proc = subprocess.Popen(
             [binary, '--realtime', '--speed', str(speed), '--capacity', str(capacity)],
-            stdout=subprocess.PIPE, text=True)
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         threading.Thread(target=self._pump, daemon=True).start()
+
+    def write(self, data):
+        """Forward bytes from the Pi (the session nonce) to the simulated firmware."""
+        try:
+            self._proc.stdin.write(data.decode('utf-8', errors='replace'))
+            self._proc.stdin.flush()
+        except (BrokenPipeError, ValueError):
+            pass  #simulator already stopped
+        return len(data)
 
     def _pump(self):
         for line in self._proc.stdout:
@@ -109,12 +122,15 @@ class FirmwareSim(_QueuedSerial):
 def open_demo_serial(kind='python', speed=1.0, capacity=10):
     """Return a fake serial port. 'firmware' falls back to 'python' if the
     simulator has not been built and no compiler is available to build it."""
-    if kind == 'firmware':
-        if not os.path.exists(FIRMWARE_SIM) and shutil.which('make') and shutil.which('g++'):
-            subprocess.run(['make', '-s', '-C', os.path.dirname(FIRMWARE_SIM), 'firmware_sim'],
+    if kind in ('firmware', 'firmware-signed'):
+        binary = FIRMWARE_SIM + ('_signed' if kind == 'firmware-signed' else '')
+        if not os.path.exists(binary) and shutil.which('make') and shutil.which('g++'):
+            subprocess.run(['make', '-s', '-C', os.path.dirname(binary), os.path.basename(binary)],
                            check=False)
         try:
-            return FirmwareSim(speed=speed, capacity=capacity)
+            return FirmwareSim(speed=speed, capacity=capacity, binary=binary)
         except FileNotFoundError as e:
+            if kind == 'firmware-signed':
+                raise  #an unsigned fallback would be rejected by the signature check
             print(f"{e}\nFalling back to the Python traffic simulator.")
     return PythonTraffic(speed=speed, capacity=capacity)

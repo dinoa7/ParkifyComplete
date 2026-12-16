@@ -99,25 +99,6 @@ used on the prototype.
 Both clients currently show fixed sample numbers for the three garages. They are not wired to
 the live count yet. The new dashboard at `/` in the API is the view that reads live data.
 
-## Camera occupancy with YOLO (added later)
-
-The gate sensors count cars going in and out. They cannot say which spaces are free, and one
-missed car makes the count drift. As a second, independent measurement, `vision/` has a small
-YOLO model that looks at a photo of a car park and marks each space empty or occupied.
-
-<p align="center"><img src="docs/images/camera-demo.jpg" alt="Camera demo page: detected empty and occupied spaces" width="80%"></p>
-
-It is trained and tested on the public PKLot dataset, split by day. On days the model never
-saw, from the same three camera views, it finds 99.2% of the labelled spaces and gets the
-status right for 98.6% of those. It does not transfer to a new camera view: a model trained
-without one of the three views found only 2.9% of that view's spaces, so it needs training
-photos from each camera it is used with. Run the Docker demo and open
-<http://localhost:8000/camera>, or read [`vision/README.md`](vision/README.md) for the data,
-the numbers and the limits.
-
-This is a software experiment on dataset photos. No camera was ever fitted to the Parkify
-prototype, and the model does not feed the garage counts.
-
 ## Testing embedded code without the board
 
 The firmware is tested on a PC by compiling the unmodified `.ino` against a small mock of the
@@ -136,11 +117,76 @@ tests pin down known limitations of the current thresholds instead of hiding the
 - A car that clears the sensor between 200 ms and 500 ms reads as `Human`.
 - A car that parks under a sensor is reported again after every cooldown.
 
-The Python side has 33 tests (`python -m pytest`) covering the database, the serial protocol,
+A second suite of 17 tests covers the signed firmware and its HMAC code. The Python side has 71 tests (`python -m pytest`) covering the database, the serial protocol,
 reconnect behaviour, both web servers, and an end-to-end run where the simulated firmware's
 output drives the real Pi reader. GitHub Actions runs everything, compiles the sketch for an
 classic Arduino Uno with `avr-gcc` as a build check (the UNO R4 WiFi build is done in the
 Arduino IDE), and builds the Docker image on every push.
+
+## Security
+
+[`docs/SECURITY.md`](docs/SECURITY.md) is a threat model and an attack-and-fix write-up for the
+project. In the original design the Pi believed any line of text on the serial link, so a
+handful of injected lines could fill or empty a garage on the dashboard. The fixes:
+
+- **Signed sensor messages.** An opt-in firmware (`ArduinoCode/carCounterSigned/`) signs every
+  event with HMAC-SHA256 over a session nonce and a sequence number. The Pi rejects forged,
+  altered and replayed messages. SHA-256 and HMAC are implemented from scratch for the
+  microcontroller (about 150 lines, 10.4 KB of flash on an Uno) and checked against RFC 4231.
+- **Range checks.** The count can no longer go below zero or above capacity.
+- **An attack demo** you can run without hardware:
+
+```
+$ python3 security/attack_demo.py
+Attack                                        Unsigned   Signed   Rejected because
+Spoof 7 entries (fill the lot)                   10 cars   3 cars   7 bad format
+Spoof 7 exits (hide real cars)                    0 cars   3 cars   7 bad format
+Replay one captured entry 7 times                10 cars   3 cars   7 replayed
+Flip a real exit into an entry                    4 cars   3 cars   1 bad tag
+```
+
+Signed mode has been tested in the simulator and compiled for an Uno, not yet run on the
+physical prototype. The original unsigned firmware keeps working as before.
+
+## Scaling up: 100 sensors over MQTT
+
+The prototype is one sensor pair on one USB cable. [`docs/FLEET.md`](docs/FLEET.md) covers the
+campus-sized version: 100 simulated sensors, each its own MQTT client, publishing to a Mosquitto
+broker, one ingest service, and a live map pushed to the browser over a WebSocket.
+
+```bash
+docker compose -f docker-compose.fleet.yml up --build     # then open http://localhost:8000/fleet
+```
+
+<p align="center"><img src="docs/images/fleet-map.png" alt="Live fleet map of three garages" width="85%"></p>
+
+- QoS 1 delivery with an idempotent ingest, so a retransmitted event never counts twice.
+- Sensor health from MQTT Last Will messages, and a count of events that never arrived.
+- Load tested at 3,000 events per second with none lost and p99 latency under 5 ms, on a
+  4 vCPU cloud VM over loopback. That rate was the load generator's limit, not the pipeline's.
+- Tests kill the broker mid-run, cut sensor connections and publish hostile messages.
+
+All 100 sensors are simulated. A bridge (`api/fleet/serial_bridge.py`) lets the real Arduino
+join as two of them.
+
+## Camera occupancy with YOLO (added later)
+
+The gate sensors count cars going in and out. They cannot say which spaces are free, and one
+missed car makes the count drift. As a second, independent measurement, `vision/` has a small
+YOLO model that looks at a photo of a car park and marks each space empty or occupied.
+
+<p align="center"><img src="docs/images/camera-demo.jpg" alt="Camera demo page: detected empty and occupied spaces" width="80%"></p>
+
+It is trained and tested on the public PKLot dataset, split by day. On days the model never
+saw, from the same three camera views, it finds 99.2% of the labelled spaces and gets the
+status right for 98.6% of those. It does not transfer to a new camera view: a model trained
+without one of the three views found only 2.9% of that view's spaces, so it needs training
+photos from each camera it is used with. Run the Docker demo and open
+<http://localhost:8000/camera>, or read [`vision/README.md`](vision/README.md) for the data,
+the numbers and the limits.
+
+This is a software experiment on dataset photos. No camera was ever fitted to the Parkify
+prototype, and the model does not feed the garage counts.
 
 ## Running it
 
@@ -181,17 +227,33 @@ PARKIFY_INGEST=firmware uvicorn app:app --app-dir api --port 8000
 | `GET /health` | Service and database state |
 | `GET /docs` | Interactive OpenAPI docs |
 
+### Known-good versions
+
+`requirements-lock.txt` lists the exact library versions the test suite last passed with. CI
+and the Docker image install with it. For the same set on your machine:
+
+```bash
+pip install -r requirements-dev.txt -c requirements-lock.txt
+```
+
+The Dockerfile pins Python 3.12 and gcc 14, and the AVR build script pins ArduinoCore-avr
+1.8.6. Tagged releases mark commits where every check passed.
+
 ## Repository layout
 
 ```
 ArduinoCode/carCounter.ino    Firmware (the sketch that runs on the board)
+ArduinoCode/carCounterSigned/ Same firmware with HMAC-signed messages (opt-in)
 ArduinoCode/host/             PC build of the firmware: Arduino mock, unit tests, simulator
 Raspberry Pi/                 Serial reader, SQLite layer, Flask server, fake serial ports
 api/                          FastAPI service and live dashboard
+api/fleet/                    MQTT pipeline: ingest, simulator, load test, serial bridge
 Website/                      Public web page, plus demo.py (GPIO proof of concept)
 IPhoneApp/                    SwiftUI app (Xcode project)
 vision/                       YOLO camera occupancy: training, evaluation, exported model (AGPL-3.0)
 tests/                        Python tests
+security/                     Attack demo script
+docs/SECURITY.md              Threat model and attack-and-fix write-up
 ParkifyDemo/                  Poster, slides, hardware photos, UML
 ```
 
@@ -207,8 +269,10 @@ machine described above, rewrote the Pi serial parsing with automatic reconnect,
 Flask routes and file paths, removed a committed API key, and refreshed the website UI.
 
 **Added later (December 2026), with AI assistance.** The host-side firmware tests and simulator,
-demo mode, the FastAPI service and dashboard, Docker, the Python test suite, CI, and this
-README. The firmware sketch was not changed in this stage. These additions have been run in the
+demo mode, the FastAPI service and dashboard, Docker, the Python test suite, CI, this README,
+the security work (threat model, signed firmware, range checks), and the MQTT fleet pipeline
+with its simulated sensors. The original firmware
+sketch was not changed in this stage. These additions have been run in the
 simulator and in CI, not on the physical prototype.
 
 The camera occupancy model in `vision/` is also from this stage. It was trained and tested on

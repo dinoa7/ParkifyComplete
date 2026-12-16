@@ -14,13 +14,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Host-side tests of carCounter.ino
+      - name: Host-side tests of both sketches and the HMAC code
         run: make -C ArduinoCode/host test
       - name: Compile the sketch for a classic Arduino Uno (AVR)
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q gcc-avr avr-libc
           ./scripts/build_firmware_avr.sh
+          ./scripts/build_firmware_avr.sh signed
 
   python:
     name: Pi software and API tests
@@ -30,8 +31,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements-dev.txt
+      - name: Install the Mosquitto broker for the fleet tests
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mosquitto
+          sudo systemctl stop mosquitto || true
+      - run: pip install -r requirements-dev.txt -c requirements-lock.txt
       - run: python -m pytest
+      - name: Attack demo (fails if any attack changes the count in signed mode)
+        run: python security/attack_demo.py
+      - name: Fleet load test smoke run (100 sensors, 500 events/s)
+        working-directory: api
+        run: python -m fleet.loadtest --rates 500 --seconds 5
 
   docker:
     name: Docker image builds and serves
